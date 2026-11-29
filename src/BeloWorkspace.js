@@ -483,7 +483,7 @@ export default function BeloWorkspace({
               load(async () => {
                 clearSelection();
                 await fetchHistory(next, tab);
-              })
+              }, 'search')
             }
           />
           {history && tab === 'review' && <Summary value={review(history, effectiveTags)} />}
