@@ -41,7 +41,7 @@ function PayReview({ quote, debitRequired, live }) {
   </View>;
 }
 
-export function Payment({ client, movement, mode, run, busy, tracker, setTracker, draft, beforeConfirm }) {
+export function Payment({ client, movement, mode, run, load = run, busy, tracker, setTracker, draft }) {
   const repeatPix = movement?.pix || draft?.kind==='pix';
   const party = movement?.receipt?.counterparty;
   const bankFields = [['CVU',party?.cvu],['CBU',party?.cbu],['ALIAS',party?.alias]];
@@ -88,7 +88,7 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
     setQuote(null);
     setVerdict(null);
     setTracker(null);
-    const balances = rows(await client.call('get_balances'), ['balances','currencies','items']);
+    const balances = rows(await client.call('get_balances'), ['balances','currencies','items'], 'belo devolvió saldos que Praxis no pudo leer. Volvé a consultar.');
     setBalanceNote(balances.map((b) => moneyText(b.balance ?? b.available ?? b.amount,b.currencyCode ?? b.currency)).join(' · '));
     let args;
     let title;
@@ -98,7 +98,7 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
       const code = currencyInput(currency);
       args = { address:address.trim(), addressType:addressType.trim(), quoteAmount:cleanAmount, currency:code };
       if (code !== 'ARGt' || !['CBU','CVU','ALIAS'].includes(args.addressType)) {
-        const networks = rows(await client.call('get_transfer_networks',{ currency:code }), ['networks','items']);
+        const networks = rows(await client.call('get_transfer_networks',{ currency:code }), ['networks','items'], 'belo devolvió redes que Praxis no pudo leer. Volvé a consultar.');
         const route = networks.find((row) => row.addressType === args.addressType && row.available === true);
         const units = decimalMinor(cleanAmount);
         const min = decimalMinor(route?.minAmount);
@@ -124,22 +124,20 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
       for(const row of current.breakdown)protectedAmounts[row.currency]=fromMinor(decimalMinor(row.reserved)+decimalMinor(row.due));
     }
     setImpact(quoteImpact(balances,next.debits,protectedAmounts));
-    setVerdict(await client.check(next,{ balances, reserved:protectedAmounts }));
+    const context = draft?.context ?? (draft?.contextRef ? {
+      ref:draft.contextRef, label:draft.label, amount:next.amount, currency:next.kind === 'pix' ? 'BRL' : next.args.currency,
+    } : null);
+    setVerdict(await client.check(next,{ balances, reserved:protectedAmounts, context }));
     attempt.current = null;
     setQuote(next);
   });
   const send = () => run(async () => {
     if (attempt.current === quote.id) return;
     if (Date.parse(quote.expiresAt) <= Date.now()) throw new Error('La cotización venció. Prepará una nueva.');
-    const context=draft?.context ?? (draft?.contextRef ? {ref:draft.contextRef,label:draft.label,
-      amount:quote.amount,currency:quote.kind==='pix'?'BRL':quote.args.currency}:null);
-    await client.verify(quote.id);
-    if(context) await beforeConfirm(context,quote);
     attempt.current = quote.id;
     try {
       await setTracker(await requestApproval(client,quote,true));
     } catch (err) {
-      // Praxis stopped it before calling belo: nothing moved, so show the reason and allow a new quote.
       if (err?.name === 'PraxisBlocked') { attempt.current = null; throw err; }
       await setTracker({ id:quote.id, status:'unknown' });
       throw new Error('El resultado de la solicitud quedó sin confirmar. Consultá el estado con la referencia de belo.');
@@ -160,13 +158,13 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
     {!allowed && <Note>Conectá belo con permisos de operación para poder cotizar.</Note>}
     {kind === 'transfer' && <>
       <Entry label="Buscar destinatario guardado" value={contactName} onChange={setContactName} />
-      <Button small tone="outline" disabled={busy || !contactName.trim() || busySettlement} onPress={() => run(async () => {
+      <Button small tone="outline" disabled={busy || !contactName.trim() || busySettlement} onPress={() => load(async () => {
         const result = await client.call('list_contacts',{search:contactName.trim()});
-        const matches = rows(result,['contacts','items']);
+        const matches = rows(result,['contacts','items'],'belo devolvió contactos que Praxis no pudo leer. Volvé a buscar.');
         setContacts(matches); setDestinations([]);
         if (!matches.length) throw new Error('belo no encontró contactos con ese nombre.');
       })}>Buscar contactos</Button>
-      <Choices items={contacts.filter((c) => c.id).map((c) => [c.id,c.name ?? c.nickname ?? 'Contacto'])} onChange={(id) => run(async () => {
+      <Choices items={contacts.filter((c) => c.id).map((c) => [c.id,c.name ?? c.nickname ?? 'Contacto'])} onChange={(id) => load(async () => {
         const result = unwrap(await client.call('get_contact',{contactId:id}));
         setDestinations(rows(result,['addresses','accounts','items']).filter((d) => d.address && d.addressType)
           .map((d,i) => ({...d,key:String(i),name:result.name ?? contactName})));
@@ -177,9 +175,9 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
       }} />
       <Entry label="Destino" value={address} onChange={changeAddress} />
       <Entry label="Tipo de destino informado por belo" value={addressType} onChange={edit(setAddressType)} placeholder="Ej. BELOTAG, CBU, CVU, ALIAS" />
-      <Button small tone="outline" disabled={busy||!currency.trim()} onPress={()=>run(async()=>{
+      <Button small tone="outline" disabled={busy||!currency.trim()} onPress={()=>load(async()=>{
         const result=await client.call('get_transfer_networks',{currency:currencyInput(currency)});
-        setNetworkOptions(rows(result,['networks','items']).filter((item)=>item.available===true));
+        setNetworkOptions(rows(result,['networks','items'],'belo devolvió redes que Praxis no pudo leer. Volvé a consultar.').filter((item)=>item.available===true));
       })}>Comparar redes y límites</Button>
       <Choices items={networkOptions.map((item)=>[item.addressType,[item.addressType,
         item.fee!=null?'comisión de referencia '+item.fee:null,item.minAmount!=null?'mín. '+item.minAmount:null].filter(Boolean).join(' · ')])}
@@ -190,7 +188,7 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
       {recipient ? <Note>Titular informado por Pix · {recipient}</Note> : null}
       <View style={line}>
         <Button small tone="outline" disabled={busy || !address.trim() || /^000201/.test(address.trim()) || address.length>126 || busySettlement || !client.scopes.includes('pix:read')}
-          onPress={() => run(async () => {
+          onPress={() => load(async () => {
             const key = address.trim();
             if (!lookedUp.current.has(key)) {
               const value = unwrap(await client.call('find_pix_recipient',{address:key}));
@@ -200,7 +198,7 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
             setRecipient(name);
             if (!name) throw new Error('El directorio Pix no encontró esa clave. Confirmala con el destinatario.');
           })}>Verificar titular</Button>
-        <Button small tone="outline" disabled={busy || !cleanAmount || !client.scopes.includes('pix:read')} onPress={() => run(async () => {
+        <Button small tone="outline" disabled={busy || !cleanAmount || !client.scopes.includes('pix:read')} onPress={() => load(async () => {
           const d = unwrap(await client.call('get_pix_payout_price',{brlAmount:cleanAmount}));
           setPrice([d?.pairCode,rateText(d?.price ?? d?.rate)].filter(Boolean).join(' · ') || 'Referencia consultada. Consultá la cotización para ver el débito.');
         })}>Consultar referencia Pix</Button>
@@ -233,7 +231,7 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
   </Panel>;
 }
 
-export function OperationStatus({ client, tracker, setTracker, run, busy, decision }) {
+export function OperationStatus({ client, tracker, setTracker, run, load = run, busy, decision }) {
   useEffect(() => {
     if (!tracker?.id || tracker.link || closed.has(tracker.status)) return;
     let remaining = 8;
@@ -247,7 +245,6 @@ export function OperationStatus({ client, tracker, setTracker, run, busy, decisi
         const result = await reviewStatus(client,tracker);
         if (active) setTracker(result);
       } catch {
-        // The user can check again with the same transaction ID.
       } finally { working = false; }
     }, 3500);
     return () => { active = false; clearInterval(timer); };
@@ -258,7 +255,7 @@ export function OperationStatus({ client, tracker, setTracker, run, busy, decisi
     {decision && <T accessibilityLiveRegion="polite">{describeDecision(decision,moneyText)}</T>}
     {tracker.link && !closed.has(tracker.status) && <Button onPress={() => run(() => openBelo(tracker.link))}>Abrir aprobación en belo</Button>}
     {tracker.status === 'awaiting_approval' && !tracker.link && <Note>Revisá la notificación de aprobación en la app de belo.</Note>}
-    <Button small tone="outline" disabled={busy} onPress={() => run(async () => setTracker(await reviewStatus(client,tracker)))}>
+    <Button small tone="outline" disabled={busy} onPress={() => load(async () => setTracker(await reviewStatus(client,tracker)),'status')}>
       Consultar estado y comprobante
     </Button>
     {tracker.receipt && <Receipt movement={getMovement(tracker)} />}

@@ -6,6 +6,7 @@ import { Panel, Entry, Choices, Note, line, displayAsset, shareText, statusText 
 import { TravelTracking } from './TravelTracking';
 import { saveTravel } from '../../shared/praxis-plans.mjs';
 import { networkName } from '../../shared/belo-receive.mjs';
+import { Reveal } from '../scroll';
 
 export const moneyText = (amount, currency) => [displayAmount(amount) ?? 'Importe sin confirmar', displayAsset(currency)].filter(Boolean).join(' ');
 export const bucket = (items) => Object.entries(items).map(([currency, amount]) => moneyText(amount, currency)).join(' · ');
@@ -46,12 +47,12 @@ export function Summary({ value }) {
   </Panel>;
 }
 
-export function MovementList({ matches, tags, open, selected, saveTag, mode }) {
+export function MovementList({ matches, tags, open, selected, saveTag, mode, opening = null }) {
   const [visible, setVisible] = useState(12);
   const [remember,setRemember]=useState(false);
   useEffect(()=>setRemember(false),[selected?.id]);
   return <View style={{ gap: 12 }}>
-    {selected && <Panel title="Detalle del movimiento">
+    <Reveal on={!['split','repeat'].includes(mode) && selected?.id}>{selected && <Panel title="Detalle del movimiento">
       <Receipt movement={selected} />
       {saveTag && !['exchange','own','unknown'].includes(selected.kind) ? <>
         <T weight="bold">Categoría en Praxis</T>
@@ -61,18 +62,16 @@ export function MovementList({ matches, tags, open, selected, saveTag, mode }) {
           value={category(selected,tags)} onChange={(id) => saveTag(selected,id,remember)} />
         {!Object.hasOwn(tags,selected.id) && category(selected,tags) !== 'unknown' && <Note>Sugerencia de Praxis. Tocá una categoría para confirmarla.</Note>}
       </> : null}
-    </Panel>}
+    </Panel>}</Reveal>
     <Panel title={mode === 'verify' ? 'Ingresos encontrados' : 'Movimientos'}>
       {!matches.length && <Note>Probá con otro período, importe o referencia.</Note>}
       {matches.length > 1 && mode === 'verify' && <Note>Hay {matches.length} coincidencias. Compará remitente, referencia y fecha en cada comprobante.</Note>}
       {matches.slice(0, visible).map((m) => <View key={m.id} style={{ gap:4 }}>
-        <View style={line}>
-          <T weight="bold">{m.who || 'Movimiento de belo'} · {moneyText(m.amount,m.currency)}</T>
-          <Note>{statusText(m.status,m.approval)}{m.date ? ' · ' + new Date(m.date).toLocaleDateString('es') : ''}
-            {movementNetwork(m) ? ' · ' + networkName(movementNetwork(m)) : ''}</Note>
-        </View>
+        <T weight="bold">{m.who || 'Movimiento de belo'} · {moneyText(m.amount,m.currency)}</T>
+        <Note>{statusText(m.status,m.approval)}{m.date ? ' · ' + new Date(m.date).toLocaleDateString('es') : ''}
+          {movementNetwork(m) ? ' · ' + networkName(movementNetwork(m)) : ''}</Note>
         <Button small tone={m.id === selected?.id ? 'light' : 'outline'} onPress={() => open(m)}>
-          {mode === 'split' ? 'Usar este Pix' : mode === 'repeat' ? 'Usar este pago' : 'Ver comprobante'}
+          {m.id === opening ? 'Abriendo…' : mode === 'split' ? 'Usar este Pix' : mode === 'repeat' ? 'Usar este pago' : 'Ver comprobante'}
         </Button>
       </View>)}
       {matches.length > visible && <Button tone="outline" onPress={() => setVisible(visible+12)}>Ver más movimientos</Button>}
@@ -84,9 +83,10 @@ export function Search({ fields, setFields, submit, busy, mode }) {
   return <Panel title={mode === 'verify' ? 'Buscar un ingreso' : 'Buscar en el historial'}>
     <Entry label="Nombre, referencia o hash" value={fields.text} onChange={(text) => setFields({ ...fields,text })} />
     <View style={line}>
-      {[7, 30, 90, 180].map((days) => <Button key={days} tone={fields.days === days ? 'light' : 'outline'} small
-        onPress={() => setFields({...fields,days})}>{days} días</Button>)}
+      {[7, 30, 90, 180].map((days) => <Button key={days} tone={!fields.period && fields.days === days ? 'light' : 'outline'} small
+        onPress={() => setFields({...fields,days,period:undefined})}>{days} días</Button>)}
     </View>
+    {fields.period && <Note>Período de la consulta · {fields.period === 'month' ? 'Este mes' : 'Hoy'}</Note>}
     {fields.network ? <View style={line}>
       <Note>Red del depósito · {networkName(fields.network)}</Note>
       <Button small tone="outline" disabled={busy} onPress={() => setFields({...fields,network:''})}>Quitar filtro de red</Button>
