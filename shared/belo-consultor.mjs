@@ -25,6 +25,7 @@ export const CAPABILITIES = {
 export function intent(text) {
   const query = String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   if (/\b(curve|morpho|layerzero|bridge|prestamo|credito|bolsa|acciones)\b/.test(query)) return null;
+  if (/\bno\s+(?:quiero\s+|deseo\s+|voy a\s+)?(?:pagar|transferir|enviar|convertir|cambiar|repetir|volver a pagar)\b/.test(query)) return null;
   if (/\b(remesa[s]?|aporte familiar|pago familiar)\b/.test(query)) return 'remittance';
   if (/\b(proyecto[s]?|acuerdo[s]?|anticipo[s]?|honorario[s]?)\b/.test(query)) return 'projects';
   if (/\b(perfil|comision|sueldo|ingreso objetivo|tesoreria|reposicion)\b/.test(query)) return 'profiles';
@@ -41,7 +42,7 @@ export function intent(text) {
   if (/\b(convert\w*|cambiar|conversion)\b/.test(query)) return 'swap';
   if (/\b(llego|entro|acredito|verificar|verifica|depositaron)\b/.test(query)) return 'verify';
   if (/\b(recibir|direccion|deposito|depositar|qr)\b/.test(query)) return 'receive';
-  if (/\b(semana|movimientos?|gastos?|categorias?|comisiones?|comprobante)\b/.test(query)) return 'review';
+  if (/\b(semana|movimientos?|gastos?|gaste|gastamos|gastado|categorias?|comisiones?|comprobante)\b/.test(query)) return 'review';
   if (/\b(saldo[s]?|disponible)\b/.test(query)) return 'balances';
   return null;
 }
@@ -53,20 +54,23 @@ export function questionFilters(question) {
   const asset = /\b(USDC|USDT|BTC|ETH|ARS|BRL|ARGT|BRAT|MEXT|BOLT|COLT|PERT|CHLT)\b/.exec(upper)?.[0];
   const party = /\bde\s+([\p{L}\p{N}.@_-]+(?:\s+[\p{L}\p{N}.@_-]+){0,2})\s*[?!.]*$/iu.exec(value)?.[1] ?? '';
   const text = /^(la semana|hoy|ayer|este mes|belo|cripto|ahorro|mi cuenta)$/i.test(party) ? '' : party;
+  const period = /\beste mes\b/i.test(value) ? 'month' : /\bhoy\b/i.test(value) ? 'today' : null;
   return { amount:amount ? plainAmount(amount[1]) ?? '' : '', currency:currencyCode(asset),
-    days:/\b(mes|30 d[ií]as)\b/i.test(value) ? 30 : /\bhoy\b/i.test(value) ? 1 : 7, text };
+    days:/\b(mes|30 d[ií]as)\b/i.test(value) ? 30 : period === 'today' ? 1 : 7, text, ...(period ? { period } : {}) };
 }
 
 export const unwrap = (result) => result && Object.hasOwn(result,'data') ? result.data : result;
-export function rows(result, keys = []) {
+export function rows(result, keys = [], errorMessage) {
   const data = unwrap(result);
   if (Array.isArray(data)) return data;
   for (const key of keys) if (Array.isArray(data?.[key])) return data[key];
+  if (errorMessage) throw new Error(errorMessage);
   return [];
 }
-export function range(days, now = new Date()) {
+export function range(days, now = new Date(), period) {
   const from = new Date(now);
-  from.setDate(from.getDate() - (days - 1));
+  from.setDate(period === 'month' ? 1 : from.getDate() - (days - 1));
+  if (period === 'month' || period === 'today') from.setHours(0, 0, 0, 0);
   from.setHours(0, 0, 0, 0);
   return { from: from.toISOString(), to: now.toISOString() };
 }
@@ -74,12 +78,15 @@ export async function readHistory(client, filters, cap = 5) {
   const found = new Map();
   let page = 1;
   let truncated = false;
+  let unreadable = false;
+  const readError = 'belo devolvió un historial que Praxis no pudo leer. Volvé a consultar.';
   for (let step = 0; step < cap; step++) {
     const response = await client.call('list_transactions', { ...filters, page, limit: 100 });
-    const entries = rows(response, ['transactions','items','movements']);
+    const entries = rows(response, ['transactions','items','movements'], readError);
     for (const entry of entries) {
       const movement = getMovement(entry);
       if (movement) found.set(movement.id, movement);
+      else unreadable = true;
     }
     const pagination = response?.pagination ?? unwrap(response)?.pagination;
     const next = pagination ? pagination.nextPage : entries.length === 100 ? page + 1 : null;
@@ -90,7 +97,8 @@ export async function readHistory(client, filters, cap = 5) {
     page = next;
     truncated = true;
   }
-  return { movements: [...found.values()], truncated, ...filters, checkedAt: new Date().toISOString() };
+  if (unreadable && !found.size) throw new Error(readError);
+  return { movements: [...found.values()], truncated:truncated || unreadable, ...filters, checkedAt: new Date().toISOString() };
 }
 export const review = (history, tags) => ({ ...summarize(history.movements, tags), checkedAt: history.checkedAt, truncated: history.truncated });
 export const evidenceFor = (history, options) => matchingMovements(history.movements, options);
@@ -154,11 +162,12 @@ export function quoteFrom(response, kind, args, title, now = Date.now()) {
   const amount = kind === 'pix' ? data?.brlAmount : kind === 'transfer' ? data?.amount : data?.baseAmount ?? data?.buyAmount;
   let debits = Array.isArray(data?.debits) ? data.debits : [];
   if (kind === 'swap' && !debits.length && plainAmount(data?.quoteAmount)) debits = [{ currency:args.quoteCurrency, amount:data.quoteAmount }];
-  if (!data || typeof (data.id ?? data.transactionId) !== 'string' || !Number.isFinite(Date.parse(expiresAt)) ||
+  const id = data?.id ?? data?.transactionId;
+  if (typeof id !== 'string' || !id.trim() || !Number.isFinite(Date.parse(expiresAt)) ||
       Date.parse(expiresAt) <= now || !plainAmount(amount) || (kind === 'pix' && !data.recipientName)) {
     throw new Error('belo no devolvió una cotización que se pueda revisar. Volvé a cotizar.');
   }
-  return { data, kind, args, title, amount, debits, id: data.id ?? data.transactionId, expiresAt };
+  return { data, kind, args, title, amount, debits, id, expiresAt };
 }
 
 export async function requestApproval(client, quote, approved, now = Date.now()) {
@@ -179,7 +188,7 @@ export async function reviewStatus(client, tracker) {
     if (['success','failed','rejected','expired'].includes(data?.status) || data?.approval?.status === 'approved') next.link = null;
     if (next.status === 'success' && !next.receipt) {
       const settled = unwrap(await client.call('get_transaction', { transactionId:tracker.id }));
-      if (settled) return { ...next, ...settled, id:tracker.id };
+      if (settled?.status === 'success') return { ...next, ...settled, id:tracker.id };
     }
     return next;
   }

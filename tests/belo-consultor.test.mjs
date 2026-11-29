@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { approvalLink } from '../shared/belo-actions.mjs';
 import { depositRows, networkName, receiveInstructions } from '../shared/belo-receive.mjs';
 import { category, displayAmount, getMovement, merchantCategoryKey, currencyCode, pixAmount, splitPix, summarize, matchingMovements, tagsFor } from '../shared/belo-finance.mjs';
-import { goalProgress, goalSuggestions, intent, questionFilters, readHistory, requestApproval, reviewStatus, quoteFrom } from '../shared/belo-consultor.mjs';
+import { goalProgress, goalSuggestions, intent, questionFilters, range, readHistory, requestApproval, reviewStatus, quoteFrom } from '../shared/belo-consultor.mjs';
 
 test('las rutas se leen de value tal como las devuelve el MCP de belo', () => {
   const address = '0x1234567890123456789012345678901234567890';
@@ -154,4 +154,27 @@ test('el consultor lleva a reglas y registro', () => {
   assert.equal(intent('Quiero poner un límite de gasto'), 'rules');
   assert.equal(intent('¿Qué decidió Praxis? Mostrame el registro'), 'log');
   assert.equal(intent('Quiero pagar por Pix'), 'pay');
+});
+
+test('el consultor respeta el mes calendario, hoy y la intención negativa de pagar', () => {
+  const today = new Date(2026, 10, 29, 14);
+  assert.equal(intent('¿Cuánto gasté este mes?'), 'review');
+  assert.equal(intent('No quiero pagar por Pix'), null);
+  for (const [query, start] of [
+    ['¿Cuánto gasté este mes?', new Date(2026, 10, 1)],
+    ['¿Me llegó un cobro hoy?', new Date(2026, 10, 29)],
+  ]) {
+    const { days, period } = questionFilters(query);
+    assert.deepEqual(range(days, today, period), { from:start.toISOString(), to:today.toISOString() });
+  }
+});
+
+test('el historial diferencia una lista vacía, una parcial y una respuesta inválida', async () => {
+  const getHistory = (data) => readHistory({ call:async () => ({ data }) }, {});
+  assert.equal((await getHistory({ transactions:[] })).truncated, false);
+  await assert.rejects(getHistory({ unexpected:true }), /historial/);
+  await assert.rejects(getHistory([{ invalid:true }]), /historial/);
+  const partial = await getHistory({ movements:[{ id:'one' }, null] });
+  assert.deepEqual(partial.movements.map(({ id }) => id), ['one']);
+  assert.equal(partial.truncated, true);
 });
