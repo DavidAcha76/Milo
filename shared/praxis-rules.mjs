@@ -42,6 +42,8 @@ function balanceOf(balances, currency) {
 export function checkOperation({ rules, kind, debits, balances, spent = {}, reserved = {} }) {
   const checked = ['operation'];
   const reasons = [];
+  const allowedBy = ['operación habilitada'];
+  const left = [];
   const block = (rule, currency, max, message) => reasons.push({ rule, currency, max:max == null ? null : fromMinor(max),
     message:message + (max > 0n ? ' Podés pagar hasta ' + money(max, currency) + '.' : '') });
   if (!rules.operations[kind]) block('operation', null, null, 'Tus reglas no permiten ' + (kindNames[kind] ?? 'esta operación') + '.');
@@ -51,31 +53,35 @@ export function checkOperation({ rules, kind, debits, balances, spent = {}, rese
   // Without a readable currency per debit, no limit can be applied, so any configured limit fails closed.
   if (limited && unreadable) block('debit', null, null, 'No pude leer qué saldos debita esta operación para comprobar tus límites.');
   for (const [currency, debit] of byCurrency) {
+    const balance = balanceOf(balances, currency);
+    if (balance != null && debit != null) left.push({ currency, amount:fromMinor(balance - debit) });
     const limit = rules.limits[currency];
     if (!limit) continue;
     const active = LIMITS.filter((key) => limit[key]);
     checked.push(...active.map((key) => key + ':' + currency));
     if (!active.length) continue;
     if (debit == null) { block('debit', currency, null, 'No pude leer el importe a debitar en ' + currency + '.'); continue; }
-    if (limit.perOperation && debit > units(limit.perOperation)) {
-      block('perOperation', currency, units(limit.perOperation), 'El tope por operación es ' + money(units(limit.perOperation), currency) +
-        ' y esta operación debita ' + money(debit, currency) + '.');
+    if (limit.perOperation) {
+      if (debit > units(limit.perOperation)) block('perOperation', currency, units(limit.perOperation), 'El tope por operación es ' +
+        money(units(limit.perOperation), currency) + ' y esta operación debita ' + money(debit, currency) + '.');
+      else allowedBy.push('tope por operación de ' + money(units(limit.perOperation), currency));
     }
     if (limit.monthly) {
-      const left = floor(units(limit.monthly) - own(spent, currency));
-      if (debit > left) block('monthly', currency, left, 'Te quedan ' + money(left, currency) +
+      const budget = floor(units(limit.monthly) - own(spent, currency));
+      if (debit > budget) block('monthly', currency, budget, 'Te quedan ' + money(budget, currency) +
         ' del presupuesto del mes y esta operación debita ' + money(debit, currency) + '.');
+      else allowedBy.push('presupuesto del mes (te quedan ' + money(budget - debit, currency) + ')');
     }
     if (limit.keep) {
-      const balance = balanceOf(balances, currency);
       if (balance == null) { block('keep', currency, null, 'No pude leer tu saldo en ' + currency + ' para comprobar tu mínimo.'); continue; }
       const available = balance - own(reserved, currency);
       const after = available - debit;
       if (after < units(limit.keep)) block('keep', currency, floor(available - units(limit.keep)), 'Te quedarían ' + money(after, currency) +
         ' disponibles y tu mínimo es ' + money(units(limit.keep), currency) + '.');
+      else allowedBy.push('mínimo a conservar de ' + money(units(limit.keep), currency));
     }
   }
-  return { allowed:!reasons.length, checked, reasons };
+  return { allowed:!reasons.length, checked, reasons, allowedBy, left };
 }
 
 const STATUSES = new Set(['blocked','requested','success','failed','expired']);
@@ -91,6 +97,9 @@ function decisionTitle(quote) {
   return label && label !== quote.args?.addressType ? label : quote.args?.address ?? label;
 }
 
+// Same currency the payment screen shows for the quoted amount: BRL for Pix, the paid currency for transfers, the received one for swaps.
+const amountCurrency = (quote) => quote.kind === 'pix' ? 'BRL' : quote.kind === 'swap' ? quote.args?.pairCode?.split('/')[0] : quote.args?.currency;
+
 export function decisionEntry(quote, verdict, status, now = new Date()) {
   const debits = quote.debits.map((debit) => {
     const [code, amount] = amountParts(debit);
@@ -98,7 +107,10 @@ export function decisionEntry(quote, verdict, status, now = new Date()) {
   }).filter((debit) => debit.currency);
   return { id:quote.id, at:now.toISOString(), kind:quote.kind, title:decisionTitle(quote),
     destination:quote.args?.address ?? quote.args?.pairCode ?? '', debits, checked:verdict.checked,
-    reasons:verdict.reasons.map((reason) => reason.message), status };
+    reasons:verdict.reasons.map((reason) => reason.message), status,
+    ...(quote.amount && amountCurrency(quote) ? { amount:{ value:String(quote.amount), currency:amountCurrency(quote) } } : {}),
+    ...(quote.purpose ? { purpose:String(quote.purpose) } : {}),
+    ...(verdict.allowedBy ? { allowedBy:verdict.allowedBy, left:verdict.left } : {}) };
 }
 
 export function decisionStatus(beloStatus) {
@@ -141,14 +153,35 @@ export function monthSpent(list, now = new Date()) {
   return Object.fromEntries([...spent].map(([currency, amount]) => [currency, fromMinor(amount)]));
 }
 
-export function describeDecision(entry) {
-  const what = (entry.kind === 'swap' ? 'la conversión ' : (kindText[entry.kind] ?? 'la operación') + ' a ') + entry.title + ' por ' +
-    entry.debits.map((debit) => debit.amount + ' ' + debit.currency).join(' + ');
+const plainMoney = (amount, currency) => amount + ' ' + currency;
+
+function operationText(entry, money) {
+  const debits = entry.debits.map((debit) => money(debit.amount, debit.currency)).join(' + ');
+  const { value, currency } = entry.amount ?? {};
+  const quoted = value && currency ? money(value, currency) : '';
+  if (entry.kind === 'swap') return quoted ? 'la conversión de ' + debits + ' a ' + quoted : 'la conversión ' + entry.title + ' por ' + debits;
+  const same = entry.debits.length === 1 && entry.debits[0].currency === currency && units(entry.debits[0].amount) === units(value);
+  return (kindText[entry.kind] ?? 'la operación') + ' a ' + entry.title + ' por ' + (quoted && !same ? quoted + ' (se debitan ' + debits + ')' : debits);
+}
+
+// Entries saved before the explanation fields existed only name the rules that were checked.
+function rulesExplained(entry) {
+  if (!Array.isArray(entry.allowedBy)) {
+    const rules = [...new Set(entry.checked.map((key) => key.split(':')[0]))].filter((key) => ruleText[key]);
+    return 'Reglas comprobadas: ' + (rules.length > 1 ? rules.map((key) => ruleText[key]).join(', ') : 'solo operación habilitada') + '.';
+  }
+  return 'Lo permitieron tus reglas: ' + entry.allowedBy.join(', ') + '.' + (entry.allowedBy.length > 1 ? '' : ' No tenés límites para esta moneda.');
+}
+
+// `money` lets the screen format amounts the way the rest of the UI does; tests and plain text use the raw values.
+export function describeDecision(entry, money = plainMoney) {
+  const what = operationText(entry, money);
   if (entry.status === 'blocked') return ['Praxis bloqueó ' + what + '.', ...entry.reasons].join(' ');
-  if (entry.status === 'success') return 'belo completó ' + what + '.';
   if (entry.status === 'failed') return 'belo rechazó o no completó ' + what + '.';
   if (entry.status === 'expired') return 'La aprobación de ' + what + ' venció.';
-  const rules = [...new Set(entry.checked.map((key) => key.split(':')[0]))].filter((key) => ruleText[key]);
-  const list = rules.length > 1 ? rules.map((key) => ruleText[key]).join(', ') : 'solo operación habilitada';
-  return 'Solicitaste aprobación en belo para ' + what + '. Reglas comprobadas: ' + list + '.';
+  const left = Array.isArray(entry.left) ? entry.left.map((row) => money(row.amount, row.currency)).join(' · ') : '';
+  return [entry.status === 'success' ? 'belo completó ' + what + '.' : 'Solicitaste aprobación en belo para ' + what + '.',
+    entry.purpose ? 'Motivo: ' + entry.purpose + '.' : '',
+    entry.status === 'success' && !Array.isArray(entry.allowedBy) ? '' : rulesExplained(entry),
+    left ? 'Saldo estimado después: ' + left + '.' : ''].filter(Boolean).join(' ');
 }

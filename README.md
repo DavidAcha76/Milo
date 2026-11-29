@@ -13,7 +13,7 @@ Abrí la dirección local que muestra Expo y elegí **Consultor**. También pod�
 
 ## Reglas y registro
 
-En **Reglas** elegí qué operaciones puede preparar Praxis (Pix, transferencia, conversión) y fijá, por moneda, un presupuesto del mes, un tope por operación y un mínimo a conservar. Un campo vacío no pone límite. Al cotizar, Praxis compara la operación con tus reglas, el saldo y los compromisos de **Entre cobros**. Si incumple una regla, la pantalla muestra el motivo y el máximo permitido, y el botón de aprobación queda deshabilitado. **Registro** muestra cada operación comprobada, bloqueada, solicitada, completada o rechazada, con una explicación en lenguaje simple.
+En **Reglas** elegí qué operaciones puede preparar Praxis (Pix, transferencia, conversión) y fijá, por moneda, un presupuesto del mes, un tope por operación y un mínimo a conservar. Un campo vacío no pone límite. Al cotizar, Praxis compara la operación con tus reglas, el saldo y los compromisos de **Entre cobros**. Si incumple una regla, la pantalla muestra el motivo y el máximo permitido, y el botón de aprobación queda deshabilitado. **Registro** muestra cada operación comprobada, bloqueada, solicitada, completada o rechazada, con una explicación en lenguaje simple. Después de cada pago, Pix o conversión, **Estado de la operación** muestra esa misma explicación: qué se pagó, a quién y cuánto se debitó, el motivo cuando el pago viene de un compromiso, proyecto, remesa o pago repetido, qué reglas lo permitieron y el saldo estimado que queda.
 
 Para probarlo con una cuenta de ejemplo nueva (1.000 USDC), fijá un mínimo de 950 USDC y cotizá una transferencia de 100 USDC: Praxis la bloquea e indica que podés pagar hasta 50 USDC.
 

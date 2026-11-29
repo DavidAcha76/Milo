@@ -192,3 +192,32 @@ test('débitos ilegibles con límites bloquean', () => {
   assert.equal(noCurrency.allowed, false);
   assert.equal(checkOperation({ rules:rulesFrom(), kind:'pix', debits:[], balances:[] }).allowed, true);
 });
+
+test('checkOperation explica qué reglas permitieron la operación y el saldo que queda', () => {
+  const verdict = checkOperation({ rules:withLimits({ USDC:{ monthly:'300', perOperation:'200', keep:'100' } }), kind:'pix',
+    debits:usdc('130'), balances:[{ currency:'USDC', balance:'500' }], spent:{ USDC:'50' } });
+  assert.equal(verdict.allowed, true);
+  assert.deepEqual(verdict.allowedBy, ['operación habilitada', 'tope por operación de 200 USDC',
+    'presupuesto del mes (te quedan 120 USDC)', 'mínimo a conservar de 100 USDC']);
+  assert.deepEqual(verdict.left, [{ currency:'USDC', amount:'370' }]);
+  const free = checkOperation({ rules:rulesFrom(), kind:'swap', debits:[{ currency:'ARGt', amount:'1000' }], balances:[] });
+  assert.deepEqual(free.allowedBy, ['operación habilitada']);
+  assert.deepEqual(free.left, []);
+});
+
+test('describeDecision explica pago, motivo, reglas y saldo', () => {
+  const verdict = checkOperation({ rules:withLimits({ USDC:{ keep:'100' } }), kind:'pix', debits:usdc('26'),
+    balances:[{ currency:'USDC', balance:'500' }] });
+  const quote = { ...pixQuote('26'), amount:'130', purpose:'pago asociado a Alquiler' };
+  assert.equal(describeDecision(decisionEntry(quote, verdict, 'success')),
+    'belo completó el Pix a Ana por 130 BRL (se debitan 26 USDC). Motivo: pago asociado a Alquiler. ' +
+    'Lo permitieron tus reglas: operación habilitada, mínimo a conservar de 100 USDC. Saldo estimado después: 474 USDC.');
+  const transfer = decisionEntry({ id:'t1', kind:'transfer', title:'Ana · BELOTAG', amount:'10', args:{ address:'ana', addressType:'BELOTAG', currency:'USDC' },
+    debits:usdc('10') }, checkOperation({ rules:rulesFrom(), kind:'transfer', debits:usdc('10'), balances:[] }), 'requested');
+  assert.equal(describeDecision(transfer), 'Solicitaste aprobación en belo para la transferencia a Ana por 10 USDC. ' +
+    'Lo permitieron tus reglas: operación habilitada. No tenés límites para esta moneda.');
+  const swap = decisionEntry({ id:'s1', kind:'swap', amount:'1.2', args:{ pairCode:'USDT/ARGt' }, debits:[{ currency:'ARGt', amount:'1000' }] },
+    { checked:['operation'], reasons:[] }, 'success');
+  assert.equal(describeDecision(swap), 'belo completó la conversión de 1000 ARGt a 1.2 USDT.');
+  assert.equal(describeDecision({ ...decisionEntry(quote, verdict, 'failed') }), 'belo rechazó o no completó el Pix a Ana por 130 BRL (se debitan 26 USDC).');
+});

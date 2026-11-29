@@ -7,6 +7,7 @@ import { quoteFrom, requestApproval, reviewStatus, rows, unwrap } from '../../sh
 import { Panel, Choices, Entry, Note, displayAsset, line, statusText } from './components';
 import { moneyText, Receipt } from './MovementViews';
 import { cashPlan, quoteImpact } from '../../shared/praxis-plans.mjs';
+import { describeDecision } from '../../shared/praxis-rules.mjs';
 
 const currencyInput = currencyCode;
 const openBelo = async (link) => { if (link) await Linking.openURL(link); };
@@ -115,6 +116,8 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
     const result = await client.call({ pix:'preview_pix_payout',transfer:'preview_transfer',swap:'preview_swap' }[kind],args);
     const next = quoteFrom(result,kind,args,title);
     if (kind === 'pix') next.title = next.data.recipientName;
+    const purposeLabel = draft?.context?.label ?? draft?.label;
+    next.purpose = purposeLabel ? 'pago asociado a ' + purposeLabel : mode === 'repeat' ? 'repetir el pago anterior' + (movement?.who ? ' a ' + movement.who : '') : '';
     const protectedAmounts=draft?.sourceCurrency && draft.protectedAmount ? {[draft.sourceCurrency]:draft.protectedAmount} : {};
     if(draft?.planBook && draft.context?.ref.type==='commitment') {
       const current=cashPlan({...draft.planBook,commitments:draft.planBook.commitments.filter((row)=>row.id!==draft.context.ref.id)},balances);
@@ -230,7 +233,7 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
   </Panel>;
 }
 
-export function OperationStatus({ client, tracker, setTracker, run, busy }) {
+export function OperationStatus({ client, tracker, setTracker, run, busy, decision }) {
   useEffect(() => {
     if (!tracker?.id || tracker.link || closed.has(tracker.status)) return;
     let remaining = 8;
@@ -252,6 +255,7 @@ export function OperationStatus({ client, tracker, setTracker, run, busy }) {
   if (!tracker) return null;
   return <Panel title="Estado de la operación">
     <T weight="bold">{statusText(tracker.status,tracker.approval)}</T>
+    {decision && <T accessibilityLiveRegion="polite">{describeDecision(decision,moneyText)}</T>}
     {tracker.link && !closed.has(tracker.status) && <Button onPress={() => run(() => openBelo(tracker.link))}>Abrir aprobación en belo</Button>}
     {tracker.status === 'awaiting_approval' && !tracker.link && <Note>Revisá la notificación de aprobación en la app de belo.</Note>}
     <Button small tone="outline" disabled={busy} onPress={() => run(async () => setTracker(await reviewStatus(client,tracker)))}>

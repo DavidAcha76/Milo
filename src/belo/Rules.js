@@ -49,7 +49,7 @@ export function DecisionLog({ decisions }) {
     {decisions.length === 0 && <Note>Todavía no hay decisiones registradas.</Note>}
     {decisions.map((entry) => <View key={entry.id} style={{ gap:4 }}>
       <T weight="bold" color={entry.status === 'blocked' ? C.danger : C.ink}>{statusNames[entry.status]}</T>
-      <T>{describeDecision(entry)}</T>
+      <T>{describeDecision(entry, moneyText)}</T>
       <Note>{new Date(entry.at).toLocaleString('es')}{entry.destination ? ' · ' + entry.destination : ''}</Note>
     </View>)}
   </Panel>;

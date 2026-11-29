@@ -352,7 +352,8 @@ export default function BeloWorkspace({ client: baseClient }) {
     <Choices items={planTabs.map((id) => [id, CAPABILITIES[id].title])} value={tab} onChange={(id) => openTab(id)} />
     {busy && <View style={line}><ActivityIndicator color={C.forest} /><Note>Consultando…</Note></View>}
     {error ? <T color={C.danger} accessibilityLiveRegion="polite">{error}</T> : null}
-    {tracker && <OperationStatus client={client} tracker={tracker} setTracker={setTracker} run={run} busy={busy} />}
+    {tracker && <OperationStatus client={client} tracker={tracker} setTracker={setTracker} run={run} busy={busy}
+      decision={settings.decisions.find((entry) => entry.id === tracker.id)} />}
     {tab === 'agent' && <Panel title="Consultor de finanzas" hint="Preguntá por tu cuenta de belo o elegí un recorrido.">
       <Entry label="Tu consulta" value={question} onChange={setQuestion} placeholder="¿Me llegó un cobro?" />
       <Button disabled={busy || !question.trim()} onPress={() => ask()}>Consultar</Button>
