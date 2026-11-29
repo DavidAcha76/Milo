@@ -481,3 +481,63 @@ test('los pasos no prometen más de lo que Praxis comprueba', () => {
   assert.match(step('result').guarantee, /cuando la confirma/);
   assert.match(step('result').guarantee, /llega a tus reglas/);
 });
+
+const details = (steps) => steps.map((step) => step.detail);
+const waitingText = 'La solicitud espera tu aprobación en belo. El dinero no se mueve hasta que la apruebes.';
+
+test('detalle de una bloqueada', () => {
+  const steps = decisionSteps(logged('blocked', { reasons: ['Te quedan 100 USDC del presupuesto del mes.'] }));
+  assert.equal(steps[2].detail, 'Te quedan 100 USDC del presupuesto del mes.');
+  assert.equal(steps[0].detail, SAFETY_STEPS[0].guarantee);
+  assert.equal(steps[1].detail, SAFETY_STEPS[1].guarantee);
+  assert.ok(steps[3].detail.startsWith('No llegó a este paso.'));
+});
+
+test('bloqueada sin razones usa lo que frena el paso', () => {
+  assert.equal(decisionSteps(logged('blocked'))[2].detail, SAFETY_STEPS[2].stops);
+});
+
+test('detalle de una aprobación solicitada', () => {
+  const steps = decisionSteps(logged('requested', { allowedBy: ['operación habilitada'] }));
+  assert.equal(steps[2].detail, 'Lo permitieron tus reglas: operación habilitada. No tenés límites para esta moneda.');
+  assert.equal(steps[3].detail, waitingText);
+});
+
+test('detalle de rechazada y vencida', () => {
+  assert.equal(decisionSteps(logged('failed'))[3].detail, 'belo rechazó o no completó la operación.');
+  assert.equal(decisionSteps(logged('expired'))[3].detail, 'La aprobación venció en belo.');
+});
+
+test('decisión vieja completada no afirma reglas', () => {
+  const old = {
+    id: 'q0',
+    at: '2026-10-01T00:00:00.000Z',
+    kind: 'transfer',
+    title: 'Ana',
+    debits: [],
+    checked: [],
+    reasons: [],
+    status: 'success',
+  };
+  assert.equal(decisionSteps(old)[2].detail, SAFETY_STEPS[2].guarantee);
+});
+
+test('estado desconocido tiene detalle', () => {
+  for (const detail of details(decisionSteps(logged('raro')))) {
+    assert.ok(detail.startsWith('No llegó a este paso.'), detail);
+  }
+});
+
+test('describeDecision sin reglas', () => {
+  const blocked = decisionEntry(pixQuote('200'), jury('200'), 'blocked');
+  assert.equal(describeDecision(blocked, undefined, { rules: false }), 'Praxis bloqueó el Pix a Ana por 200 USDC.');
+  const requested = { ...entry('q1', 'requested', '130', '2026-11-28'), checked: ['operation', 'keep:USDC'] };
+  assert.equal(
+    describeDecision(requested, undefined, { rules: false }),
+    'Solicitaste aprobación en belo para el Pix a Ana por 130 USDC.',
+  );
+  assert.equal(
+    describeDecision(requested),
+    'Solicitaste aprobación en belo para el Pix a Ana por 130 USDC. Reglas comprobadas: operación habilitada, mínimo a conservar.',
+  );
+});

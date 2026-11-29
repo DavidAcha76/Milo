@@ -276,16 +276,19 @@ function rulesExplained(entry) {
   );
 }
 
-export function describeDecision(entry, money = plainMoney) {
+// Old successes without allowedBy never recorded which rules allowed them.
+const rulesKnown = (entry) => !(entry.status === 'success' && !Array.isArray(entry.allowedBy));
+
+export function describeDecision(entry, money = plainMoney, { rules = true } = {}) {
   const what = operationText(entry, money);
-  if (entry.status === 'blocked') return ['Praxis bloqueó ' + what + '.', ...entry.reasons].join(' ');
+  if (entry.status === 'blocked') return ['Praxis bloqueó ' + what + '.', ...(rules ? entry.reasons : [])].join(' ');
   if (entry.status === 'failed') return 'belo rechazó o no completó ' + what + '.';
   if (entry.status === 'expired') return 'La aprobación de ' + what + ' venció.';
   const left = Array.isArray(entry.left) ? entry.left.map((row) => money(row.amount, row.currency)).join(' · ') : '';
   return [
     entry.status === 'success' ? 'belo completó ' + what + '.' : 'Solicitaste aprobación en belo para ' + what + '.',
     entry.purpose ? 'Motivo: ' + entry.purpose + '.' : '',
-    entry.status === 'success' && !Array.isArray(entry.allowedBy) ? '' : rulesExplained(entry),
+    rules && rulesKnown(entry) ? rulesExplained(entry) : '',
     left ? (entry.leftSettled ? 'Saldo después: ' : 'Saldo estimado después: ') + left + '.' : '',
   ]
     .filter(Boolean)
@@ -338,9 +341,25 @@ const journeys = {
   success: ['passed', 'passed', 'passed', 'passed', 'passed'],
 };
 
+function stepDetail(entry, step, state) {
+  if (state === 'pending') return 'No llegó a este paso. ' + step.guarantee;
+  if (step.id === 'rules' && state === 'stopped') return entry.reasons.join(' ') || step.stops;
+  if (step.id === 'rules' && rulesKnown(entry)) return rulesExplained(entry);
+  if (step.id === 'approval' && state === 'stopped')
+    return entry.status === 'expired' ? 'La aprobación venció en belo.' : 'belo rechazó o no completó la operación.';
+  if (step.id === 'approval' && state === 'waiting')
+    return 'La solicitud espera tu aprobación en belo. El dinero no se mueve hasta que la apruebes.';
+  return step.guarantee;
+}
+
 export function decisionSteps(entry) {
   const states = journeys[entry.status] ?? SAFETY_STEPS.map(() => 'pending');
-  return SAFETY_STEPS.map((step, index) => ({ id: step.id, title: step.title, state: states[index] }));
+  return SAFETY_STEPS.map((step, index) => ({
+    id: step.id,
+    title: step.title,
+    state: states[index],
+    detail: stepDetail(entry, step, states[index]),
+  }));
 }
 
 export function stepsHeadline(steps) {
