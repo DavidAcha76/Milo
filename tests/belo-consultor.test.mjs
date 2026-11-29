@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { approvalLink } from '../shared/belo-actions.mjs';
 import { depositRows, networkName, receiveInstructions } from '../shared/belo-receive.mjs';
-import { category, getMovement, merchantCategoryKey, currencyCode, pixAmount, splitPix, summarize, matchingMovements, tagsFor } from '../shared/belo-finance.mjs';
+import { category, displayAmount, getMovement, merchantCategoryKey, currencyCode, pixAmount, splitPix, summarize, matchingMovements, tagsFor } from '../shared/belo-finance.mjs';
 import { goalProgress, goalSuggestions, intent, questionFilters, readHistory, requestApproval, reviewStatus, quoteFrom } from '../shared/belo-consultor.mjs';
 
 test('las rutas se leen de value tal como las devuelve el MCP de belo', () => {
@@ -131,4 +131,14 @@ test('una solicitud vencida no se confirma y el seguimiento consulta la misma op
   assert.deepEqual(calls,[['confirm_transfer',{transactionId:'one'}],['get_transaction',{transactionId:'one'}]]);
   assert.equal(approvalLink('https://belo.app.ejemplo.test/review'),null);
   assert.equal(approvalLink('https://bifrost.belo.app/review'),'https://bifrost.belo.app/review');
+});
+
+test('los importes se muestran con al menos dos decimales sin perder precisión', () => {
+  assert.equal(displayAmount('975'), '975.00');
+  assert.equal(displayAmount('25.5'), '25.50');
+  assert.equal(displayAmount('1000.00'), '1000.00');
+  assert.equal(displayAmount('0.00012345'), '0.00012345');
+  assert.equal(displayAmount('-12'), '-12.00');
+  assert.equal(displayAmount('Importe sin confirmar'), 'Importe sin confirmar');
+  assert.equal(displayAmount(undefined), undefined);
 });

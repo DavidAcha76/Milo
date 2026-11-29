@@ -340,7 +340,7 @@ export default function BeloWorkspace({ client }) {
       <Button disabled={busy || !question.trim()} onPress={() => ask()}>Consultar</Button>
       <Choices items={['verify','cash','projects','pending'].map((key) => [key,CAPABILITIES[key].prompt])}
         onChange={(id) => ask(CAPABILITIES[id].prompt)} />
-      {answer && <T accessibilityLiveRegion="polite">{answer}</T>}
+      {answer ? <T accessibilityLiveRegion="polite">{answer}</T> : null}
       {consultEvidence?.found?.slice(0,3).map((m) => <Note key={m.id}>{moneyText(m.amount,m.currency)} · {m.who || 'Remitente sin identificar'} · {statusText(m.status,m.approval)} · {m.date ? new Date(m.date).toLocaleDateString('es') : ''}</Note>)}
       {consultEvidence && <Note>Consultado {new Date(consultEvidence.checkedAt).toLocaleString('es')}.{consultEvidence.truncated ? ' La búsqueda cubre parte del período.' : ''}</Note>}
       {intentAction && <Button small tone="outline" disabled={busy} onPress={() => {

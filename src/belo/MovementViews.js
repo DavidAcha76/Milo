@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button, T } from '../ui';
-import { amountParts, category, decimalMinor, fromMinor, labels, merchantCategoryKey, movementNetwork, inCategories, outCategories, pixAmount, plainAmount, splitPix } from '../../shared/belo-finance.mjs';
+import { amountParts, category, displayAmount, decimalMinor, fromMinor, labels, merchantCategoryKey, movementNetwork, inCategories, outCategories, pixAmount, plainAmount, splitPix } from '../../shared/belo-finance.mjs';
 import { Panel, Entry, Choices, Note, line, displayAsset, shareText, statusText } from './components';
 import { TravelTracking } from './TravelTracking';
 import { saveTravel } from '../../shared/praxis-plans.mjs';
 import { networkName } from '../../shared/belo-receive.mjs';
 
-export const moneyText = (amount, currency) => [amount ?? 'Importe sin confirmar', displayAsset(currency)].filter(Boolean).join(' ');
+export const moneyText = (amount, currency) => [displayAmount(amount) ?? 'Importe sin confirmar', displayAsset(currency)].filter(Boolean).join(' ');
 export const bucket = (items) => Object.entries(items).map(([currency, amount]) => moneyText(amount, currency)).join(' · ');
 export function Receipt({ movement }) {
   const { receipt, metadata, who, approval } = movement;
@@ -87,10 +87,10 @@ export function Search({ fields, setFields, submit, busy, mode }) {
       {[7, 30, 90, 180].map((days) => <Button key={days} tone={fields.days === days ? 'light' : 'outline'} small
         onPress={() => setFields({...fields,days})}>{days} días</Button>)}
     </View>
-    {fields.network && <View style={line}>
+    {fields.network ? <View style={line}>
       <Note>Red del depósito · {networkName(fields.network)}</Note>
       <Button small tone="outline" disabled={busy} onPress={() => setFields({...fields,network:''})}>Quitar filtro de red</Button>
-    </View>}
+    </View> : null}
     <Entry label="Moneda del movimiento (opcional)" value={fields.currency} onChange={(currency) => setFields({ ...fields,currency })}
       placeholder="Ej. USDC" />
     <Entry label="Importe exacto (opcional)" keyboardType="decimal-pad" value={fields.amount} onChange={(amount) => setFields({ ...fields,amount })} />

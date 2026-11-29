@@ -85,7 +85,7 @@ export function FinancialProfiles({ book,movements,vaults,mutate,inspectMovement
         setSuggestion(result?profileTypes[result]:'Elegí el perfil que mejor describa tus ingresos.');
         if(result)set({type:result});
       }}>Sugerir perfil</Button>
-      {suggestion&&<Note>{suggestion}</Note>}
+      {suggestion?<Note>{suggestion}</Note>:null}
       <Choices items={Object.entries(profileTypes)} value={draft.type} onChange={(type)=>set({type})} />
       {['commissions','shop'].includes(draft.type)&&<Entry label={draft.type==='shop'?'Porcentaje para reposición':'Porcentaje de la comisión para ahorro'}
         value={entryValue(draft.save)} onChange={(save)=>set({save})} keyboardType="number-pad" />}

@@ -25,6 +25,12 @@ export function fromMinor(value, precision = 18) {
   const fraction = (abs % base).toString().padStart(precision, '0').replace(/0+$/, '');
   return (value < 0n ? '-' : '') + abs / base + (fraction ? '.' + fraction : '');
 }
+// Pads decimal strings to two places for display; never rounds, so crypto precision survives.
+export function displayAmount(value) {
+  if (typeof value !== 'string' || !/^-?\d+(\.\d+)?$/.test(value)) return value;
+  const [whole, fraction = ''] = value.split('.');
+  return whole + '.' + fraction.padEnd(2, '0');
+}
 
 const normalize = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_');

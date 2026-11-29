@@ -145,7 +145,9 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
     setTerms({ ...terms,...result, link:approvalLink(result?.approvalUrl ?? result?.approvalLink ?? result?.url ?? result?.link) });
   });
   return <Panel title={mode === 'swap' ? 'Cotizar una conversión' : 'Preparar un pago nuevo'} hint={mode === 'repeat'
-    ? 'Revisá el destinatario. Praxis pide una cotización nueva para este pago.' : 'Elegí la moneda que querés usar, la que querés recibir y el importe de origen.'}>
+    ? 'Revisá el destinatario. Praxis pide una cotización nueva para este pago.' : mode === 'swap'
+      ? 'Elegí la moneda que querés usar, la que querés recibir y el importe de origen.'
+      : 'Elegí el destino, la moneda y el importe. Praxis pide una cotización antes de solicitar la aprobación en belo.'}>
     {mode === 'repeat' && <Note>Pago anterior · {movement.who || 'Destino guardado en el comprobante'} · {moneyText(repeatPix ? pixAmount(movement) : movement.amount,repeatPix ? 'BRL' : movement.currency)}</Note>}
     {draft?.incomingAmount && <Note>Abono recibido · {moneyText(draft.incomingAmount,draft.sourceCurrency)}</Note>}
     {draft?.context && <Note>Pago asociado a {draft.context.label}.</Note>}
@@ -216,8 +218,8 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
     {balanceNote ? <Note>Saldos consultados · {balanceNote}</Note> : null}
     {quote && <PayReview quote={quote} debitRequired={debitRequired} live={client.live} />}
     {quote && impact.map((row)=><Note key={row.currency}>Saldo después del pago · {moneyText(row.after,row.currency)}
-      {Number(row.protect)>0?' · Reservado para otros usos '+row.protect+' '+row.currency:''}
-      {Number(row.gap)>0?' · Faltarían '+row.gap+' '+row.currency+' para ese monto':''}</Note>)}
+      {Number(row.protect)>0?' · Reservado para otros usos '+moneyText(row.protect,row.currency):''}
+      {Number(row.gap)>0?' · Faltarían '+moneyText(row.gap,row.currency)+' para ese monto':''}</Note>)}
     {quote && !tracker && <Button disabled={busy || debitRequired} onPress={send}>
       {client.live ? 'Revisé la cotización · solicitar aprobación en belo' : 'Confirmar en la demo'}
     </Button>}

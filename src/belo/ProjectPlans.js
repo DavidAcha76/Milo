@@ -104,7 +104,7 @@ export default function ProjectPlans({ book,movements,mutate,onMovement,inspectM
           setPrompt('Verificá cada parte antes de guardar.');
         }}>Interpretar fragmento</Button>
       </View>
-      {prompt&&<Note>{prompt}</Note>}
+      {prompt?<Note>{prompt}</Note>:null}
       {pending.length>0&&<Note>Quedó por interpretar · {pending.join(' · ')}</Note>}
       {sharesPending&&<View style={line}><Note>Porcentajes pendientes de revisión.</Note>
         <Button small tone="outline" onPress={()=>setSharesPending(false)}>Confirmar porcentajes revisados</Button></View>}
