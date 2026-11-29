@@ -9,7 +9,16 @@ npm ci
 npm run web
 ```
 
-Abrí la dirección local que muestra Expo y elegí la pestaña **Consultor**. También podés usar el parámetro `?vista=consultor`. El login vuelve al consultor y la sesión dura hasta su vencimiento o hasta que recargues o cierres la página. Metro reenvía las llamadas de belo desde el servidor local. [Expo para web](https://docs.expo.dev/workflow/web/)
+`npm run web` levanta dos procesos: el servidor de Praxis en el puerto 8787, con una base Postgres embebida (PGlite) en `.data/`, y Expo en `http://localhost:8081`. Expo reenvía `/api` y `/auth` al servidor, así que el navegador usa un único origen, igual que en producción. Cada pantalla tiene su dirección (`/consultor/verify`, `/conexion`…) y el botón Atrás del navegador funciona. [Expo para web](https://docs.expo.dev/workflow/web/)
+
+## Publicar la web
+
+La web desplegada usa un servidor propio con Postgres. El token de belo queda en el servidor, cifrado, y el navegador solo recibe una cookie `httpOnly`. Las reglas se aplican en el servidor y los datos de cada cuenta se sincronizan entre dispositivos. [Cómo desplegar y cómo funciona el servidor](docs/deploy.md)
+
+```sh
+npm run build:web
+npm run start:server
+```
 
 ## Reglas y registro
 
@@ -17,7 +26,7 @@ En **Reglas** elegí qué operaciones puede preparar Praxis (Pix, transferencia,
 
 Para probarlo con una cuenta de ejemplo nueva (1.000 USDC), fijá un mínimo de 950 USDC y cotizá una transferencia de 100 USDC: Praxis la bloquea e indica que podés pagar hasta 50 USDC.
 
-Praxis comprueba las reglas en la app antes de pedir la aprobación, y belo exige la aprobación de la persona. La comprobación en un servidor propio queda como paso siguiente.
+En la web, el servidor de Praxis comprueba las reglas y reserva el importe en una sola transacción de Postgres antes de pedir la aprobación, así que editar el navegador no permite saltearlas. En la app nativa la comprobación ocurre en el dispositivo. En todos los casos belo exige la aprobación de la persona.
 
 ## Probar en el teléfono
 
@@ -36,7 +45,8 @@ Para iOS, usá `npm run ios`. Después de instalar la compilación de desarrollo
 
 ## Integración
 
-- `src/belo/oauth.ts` descubre los metadatos de belo, registra un cliente público sin secreto e inicia OAuth con PKCE S256. Google y el código por correo se gestionan en el sitio de belo. En móvil, `src/belo/connection.ts` guarda el acceso en SecureStore. En web, `src/belo/connection.web.ts` lo mantiene en memoria.
+- `src/belo/oauth.ts` descubre los metadatos de belo, registra un cliente público sin secreto e inicia OAuth con PKCE S256 en la app nativa, que guarda el acceso en SecureStore. En web, `server/belo-oauth.mjs` hace ese mismo recorrido desde el servidor y `src/belo/connection.web.ts` solo habla con la API de Praxis.
+- `shared/belo-mcp.mjs` es el único cliente del MCP de belo. Lo usan la app nativa (`src/belo/rpc.js`) y el servidor. En web, `src/belo/rpc.web.js` envía cada llamada a `/api/belo/call`.
 - `modules/local-oauth-callback` recibe el retorno en `127.0.0.1` en un puerto temporal. El registro de belo acepta esa dirección y exige el puerto exacto, por lo que Praxis registra el cliente para ese intento. El módulo valida el estado y mantiene el código de OAuth en memoria. El enlace que reabre la app lleva únicamente a Praxis.
 - `src/belo/mcp.ts` consulta el catálogo del conector. `src/belo/rpc.js` ejecuta las llamadas del consultor mediante el mismo acceso OAuth y valida las herramientas del catálogo configurado. `shared/belo-consultor.mjs` comparte cálculos y reglas de decisión entre los flujos.
 

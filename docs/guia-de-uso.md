@@ -23,7 +23,13 @@ En **Cuenta**, tocá **Explorar con datos de ejemplo**. Vas a ver una cuenta inv
 2. Entrá a belo con Google o con el código que te llega por correo. Esto pasa en el sitio de belo: Praxis nunca ve tu contraseña.
 3. Aceptá los permisos. Al volver a Praxis, la pestaña Conexión dice **Conectada**.
 
-Podés desconectarte cuando quieras con **Desconectar cuenta**.
+**En la versión web publicada** hay un paso más, porque belo todavía no reconoce la dirección de Praxis:
+
+1. belo se abre en otra pestaña. Cuando terminás de entrar, esa pestaña muestra un error del tipo "no se puede acceder a este sitio". Es lo esperado.
+2. Copiá la dirección completa de esa pestaña. Empieza con `http://127.0.0.1`.
+3. Volvé a Praxis, pegala en **Último paso** y tocá **Completar conexión**.
+
+Esa dirección solo sirve en tu navegador, una sola vez y durante 15 minutos. La sesión queda abierta hasta 30 días, o hasta que toques **Desconectar cuenta**.
 
 ## Cómo funciona un pago
 
@@ -170,11 +176,12 @@ Un campo vacío significa sin límite. Los pagos que esperan aprobación ya cuen
 ## Tus datos
 
 - **Tus saldos y movimientos siempre se consultan en belo.** Praxis no guarda una copia propia.
-- **Lo que vos anotás queda guardado en tu dispositivo**: reglas, metas, planes, categorías y el registro de operaciones. No se comparte con nadie.
-- **El acceso a belo** queda guardado de forma segura en el teléfono. En la computadora dura hasta que cerrás o recargás la página.
+- **Lo que vos anotás** (reglas, metas, planes, categorías y el registro de operaciones) queda guardado para tu cuenta. En la web se guarda en el servidor de Praxis, así que lo ves igual desde cualquier computadora. En la app del teléfono queda en el teléfono.
+- **El acceso a belo** queda guardado de forma segura en el servidor (web) o en el teléfono (app). El navegador no guarda tus datos.
+- **Borrar todo:** en **Conexión**, **Borrar mis datos guardados** elimina lo que Praxis guardó de tu cuenta. Tu dinero y tus movimientos en belo no cambian.
 
 ## Límites conocidos
 
-- **Las reglas viven en tu dispositivo.** Si usás Praxis en otro teléfono o navegador, ahí empezás con reglas nuevas. La aprobación en belo sigue siendo obligatoria en todos los casos.
-- **Praxis reconoce tu cuenta por tus direcciones de depósito.** Si belo las cambia todas a la vez, Praxis no puede saber que es la misma cuenta y vuelve a las reglas iniciales. Si cambia solo algunas, todo se conserva.
+- **En la web, las reglas las aplica el servidor de Praxis** y no se pueden saltear desde el navegador. En la app del teléfono se aplican en el teléfono. La aprobación en belo sigue siendo obligatoria en todos los casos.
+- **Datos entre la web y la app.** La web y la app del teléfono todavía no comparten los datos anotados.
 - **No todo lo que hacés en belo está disponible acá.** Los pagos con tarjeta y los servicios que belo no comparte con Praxis no aparecen en los movimientos; podés anotarlos a mano en Entre cobros.
