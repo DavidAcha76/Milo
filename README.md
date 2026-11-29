@@ -1,0 +1,73 @@
+# Praxis
+
+App en React Native con Expo para conectar una cuenta de belo a su MCP. La pestaña **Consultor** reúne recepción cripto, movimientos, pagos y conversiones, proyectos, reintegros, remesas, perfiles, planificación entre cobros y metas. Podés entrar con permisos de consulta, habilitar operaciones cuando las necesites o probar con una cuenta ficticia. [Arquitectura y guía del consultor](docs/consultor-belo.md)
+
+## Probar en el navegador
+
+```sh
+npm ci
+npm run web
+```
+
+Abrí la dirección local que muestra Expo y elegí **Consultor**. También podés usar el parámetro `?vista=consultor`. El login vuelve a esa misma pestaña y la sesión dura hasta su vencimiento o hasta que recargues o cierres la página. Metro reenvía las llamadas de belo desde el servidor local. [Expo para web](https://docs.expo.dev/workflow/web/)
+
+## Probar en el teléfono
+
+Usá Node.js 22.13+, 24.3+ o 26+. Para compilar en Android instalá JDK 17, la plataforma Android 37, Build Tools 37.0.0 y el NDK 27.1.12297006 con sus licencias desde Android Studio. Usá un teléfono o emulador para abrir la app. Para iOS necesitás macOS y Xcode.
+
+```sh
+npm ci
+npm run android
+```
+
+Para iOS, usá `npm run ios`. Después de instalar la compilación de desarrollo, `npm start` vuelve a levantar Metro. El login necesita una compilación de Praxis con su módulo nativo y su esquema de retorno. [Compilaciones de desarrollo y OAuth en Expo](https://docs.expo.dev/guides/authentication/)
+
+1. Tocá **Continuar con belo**. Entrá en el sitio oficial de belo con Google o con el código de correo de tu cuenta verificada y habilitada.
+2. Revisá los permisos y autorizá Praxis. Cuando aparezca el botón **Abrir Praxis** en el navegador, podés usarlo si la app no se abrió sola.
+3. En Praxis, abrí **Ver catálogo** para consultar las herramientas habilitadas. **Desconectar cuenta** borra el acceso guardado en el dispositivo. El acceso emitido por belo vence según su vigencia.
+
+## Integración
+
+- `src/belo/oauth.ts` descubre los metadatos de belo, registra un cliente público sin secreto e inicia OAuth con PKCE S256. Google y el código por correo se gestionan en el sitio de belo. En móvil, `src/belo/connection.ts` guarda el acceso en SecureStore. En web, `src/belo/connection.web.ts` lo mantiene en memoria.
+- `modules/local-oauth-callback` recibe el retorno en `127.0.0.1` en un puerto temporal. El registro de belo acepta esa dirección y exige el puerto exacto, por lo que Praxis registra el cliente para ese intento. El módulo valida el estado y mantiene el código de OAuth en memoria. El enlace que reabre la app lleva únicamente a Praxis.
+- `src/belo/mcp.ts` consulta el catálogo del conector. `src/belo/rpc.js` ejecuta las llamadas del consultor mediante el mismo acceso OAuth y valida las herramientas del catálogo configurado. `shared/belo-consultor.mjs` comparte cálculos y reglas de decisión entre los flujos.
+
+[Metadatos del MCP de belo](https://b2b.belo.app/.well-known/oauth-protected-resource) · [Metadatos OAuth de belo](https://bifrost.belo.app/.well-known/oauth-authorization-server) · [Transporte MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
+
+## Referencia de herramientas
+
+Los 18 ejemplos cubren las herramientas visibles en el conector consultado. Cada argumento se envía como `params.arguments` de una llamada `tools/call`. Usá `tools/list` para verificar los nombres, esquemas y permisos de la sesión que estés integrando. Los valores son ilustrativos. Reemplazá los identificadores entre `< >` con valores de la respuesta anterior y conservá los importes como cadenas decimales.
+
+### Consultas
+
+| Herramienta | Argumentos de ejemplo | Resultado esperado |
+| --- | --- | --- |
+| `belo_get_balances` | `{}` | Saldos disponibles por moneda y tasas de rendimiento donde correspondan. |
+| `belo_get_deposit_addresses` | `{"currency":"USDT"}` | Direcciones de depósito de USDT por red. Verificá que la red de envío coincida. |
+| `belo_list_transactions` | `{"currency":"USDT","page":1,"limit":10}` | Primeros diez movimientos en esa moneda, de más reciente a más antiguo. |
+| `belo_get_transaction` | `{"transactionId":"<id de la transacción>"}` | Detalle y estado actual de ese movimiento u operación. |
+| `belo_list_contacts` | `{"search":"Ana"}` | Contactos coincidentes. Si aparecen varias personas o cuentas, elegí el destino explícitamente. |
+| `belo_get_contact` | `{"contactId":"<id del contacto>"}` | Cuentas y direcciones almacenadas del contacto elegido. |
+| `belo_list_vaults` | `{}` | Alcancías de la cuenta y sus saldos. |
+| `belo_get_vault` | `{"vaultId":"<id de la alcancía>"}` | Detalle de una alcancía y su rendimiento acumulado. |
+| `belo_get_transfer_networks` | `{"currency":"USDT"}` | Redes y vías disponibles para enviar USDT, con mínimos, máximos y comisiones. Consultalo antes de cotizar envíos cripto o entre cuentas belo. |
+| `belo_get_pix_payout_price` | `{"brlAmount":"10.00"}` | Precio indicativo para un retiro por Pix de 10 BRL. |
+
+### Transferencias, conversión y Pix
+
+| Herramienta | Argumentos de ejemplo | Resultado esperado |
+| --- | --- | --- |
+| `belo_preview_transfer` | `{"address":"<belotag>","addressType":"BELOTAG","currency":"USDT","quoteAmount":"5.00"}` | Cotiza un envío interno y devuelve su `id`. Para CVU, CBU o alias usá el tipo correspondiente y `ARGt`. Para cripto, usá la red disponible que coincide con la dirección. |
+| `belo_confirm_transfer` | `{"transactionId":"<id de la cotización>"}` | Solicita la aprobación del envío en belo. |
+| `belo_preview_swap` | `{"pairCode":"USDT/ARGt","type":"BUY","quoteCurrency":"ARGt","quoteAmount":"1000.00"}` | Cotiza la compra de USDT con pesos argentinos y devuelve su `id`. |
+| `belo_confirm_swap` | `{"transactionId":"<id de la cotización>"}` | Solicita la aprobación de la conversión en belo. |
+| `belo_accept_pix_payout_terms` | `{"acceptedTerms":true}` | Solicita la aprobación de los términos de Pix cuando sean requeridos. La persona debe aceptar expresamente esos términos antes de solicitarlo. |
+| `belo_find_pix_recipient` | `{"address":"<clave Pix>"}` | Verifica el titular de la clave. Hacé una consulta por clave y pedí el dato correcto si la búsqueda viene vacía. |
+| `belo_preview_pix_payout` | `{"address":"<clave Pix>","amount":"10.00"}` | Cotiza el retiro por Pix por 10 BRL con nombre del destinatario, costos, vencimiento y saldo a debitar. |
+| `belo_confirm_pix_payout` | `{"transactionId":"<id de la cotización>"}` | Solicita la aprobación del retiro en belo. |
+
+### Aprobación y seguimiento
+
+1. Antes de solicitar la aprobación, mostrá el destino, los importes, los saldos que se debitarán, la comisión, el tipo de cambio cuando corresponda y el vencimiento. Para Pix mostrá también el nombre del destinatario y el monto en BRL.
+2. Pedí aprobación explícita de esa cotización. Si belo devuelve un enlace, la persona abre el enlace y aprueba en belo con su código de correo. Si indica que se envió una notificación a la app de belo, la persona aprueba allí.
+3. Si la aprobación usa enlace y la herramienta permite esperar, consultá la misma solicitud con el mismo `transactionId` o `requestId` y `waitForApproval: true`, según corresponda. Para transferencias, conversiones y Pix, consultá `belo_get_transaction` hasta que la operación se complete o falle. Si belo indica que se rechazó o venció, el flujo termina. Una cotización nueva requiere una aprobación nueva.

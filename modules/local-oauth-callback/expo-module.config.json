@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["LocalOAuthCallbackModule"] },
+  "android": { "modules": ["expo.modules.localoauthcallback.LocalOAuthCallbackModule"] }
+}
