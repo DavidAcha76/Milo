@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { ScreenHeading, ScreenIntro } from './belo/PraxisDashboard';
+import { SafetyGuide } from './belo/SafetySteps';
 import { Button, C, T, card } from './ui';
 
 const guide = [
@@ -29,6 +30,7 @@ export default function GuidePage({ desktop, onConsultor }: { desktop: boolean; 
       <ScreenIntro icon="log" title="¿Qué podés hacer con belo?">
         Encontrá estos recorridos en el consultor de Praxis.
       </ScreenIntro>
+      <SafetyGuide desktop={desktop} />
       <View style={[styles.cards, desktop && styles.desktopCards]}>
         {guide.map(([title, description], index) => (
           <View key={title} style={[card, styles.card, desktop && styles.desktopCard]}>

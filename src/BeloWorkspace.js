@@ -575,7 +575,7 @@ export default function BeloWorkspace({
           onSave={(rules) => saveSettings((s) => ({ ...s, rules }))}
         />
       )}
-      {tab === 'log' && <DecisionLog decisions={settings.decisions} />}
+      {tab === 'log' && <DecisionLog decisions={settings.decisions} desktop={desktop} />}
       {tab === 'preferences' && (
         <Preferences
           settings={settings}

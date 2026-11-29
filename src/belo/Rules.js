@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { Button, C, T } from '../ui';
 import { Panel, Entry, Note, line } from './components';
 import { moneyText } from './MovementViews';
+import { StepStrip } from './SafetySteps';
 import { currencyCode, decimalMinor } from '../../shared/belo-finance.mjs';
 import { describeDecision, monthSpent, rulesFrom } from '../../shared/praxis-rules.mjs';
 
@@ -104,7 +105,7 @@ export function RulesPanel({ rules, decisions, onSave, ready, busy, saveable }) 
   );
 }
 
-export function DecisionLog({ decisions }) {
+export function DecisionLog({ decisions, desktop = false }) {
   return (
     <Panel title="Registro de decisiones" hint="Cada operación que Praxis comprueba queda acá con su explicación.">
       {decisions.length === 0 && <Note>Todavía no hay decisiones registradas.</Note>}
@@ -113,6 +114,7 @@ export function DecisionLog({ decisions }) {
           <T weight="bold" color={entry.status === 'blocked' ? C.danger : C.ink}>
             {statusNames[entry.status]}
           </T>
+          <StepStrip entry={entry} desktop={desktop} />
           <T>{describeDecision(entry, moneyText)}</T>
           <Note>
             {new Date(entry.at).toLocaleString('es')}
