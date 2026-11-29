@@ -21,16 +21,17 @@ export function rulesFrom(value = {}) {
 
 function totals(debits) {
   const byCurrency = new Map();
+  let unreadable = !debits.length;
   for (const debit of debits) {
     const [code, value] = amountParts(debit);
     const currency = currencyCode(code);
-    if (!currency) continue;
+    if (!currency) { unreadable = true; continue; }
     const amount = decimalMinor(typeof value === 'string' ? value.trim() : value);
     const prior = byCurrency.has(currency) ? byCurrency.get(currency) : 0n;
     // An unreadable debit poisons its currency's total so a configured limit fails closed.
     byCurrency.set(currency, amount == null || prior == null ? null : prior + amount);
   }
-  return byCurrency;
+  return { byCurrency, unreadable };
 }
 
 function balanceOf(balances, currency) {
@@ -45,7 +46,11 @@ export function checkOperation({ rules, kind, debits, balances, spent = {}, rese
     message:message + (max > 0n ? ' Podés pagar hasta ' + money(max, currency) + '.' : '') });
   if (!rules.operations[kind]) block('operation', null, null, 'Tus reglas no permiten ' + (kindNames[kind] ?? 'esta operación') + '.');
   const own = (map, currency) => units(Object.entries(map).find(([code]) => currencyCode(code) === currency)?.[1]);
-  for (const [currency, debit] of totals(debits)) {
+  const { byCurrency, unreadable } = totals(debits);
+  const limited = Object.values(rules.limits).some((limit) => LIMITS.some((key) => limit[key]));
+  // Without a readable currency per debit, no limit can be applied, so any configured limit fails closed.
+  if (limited && unreadable) block('debit', null, null, 'No pude leer qué saldos debita esta operación para comprobar tus límites.');
+  for (const [currency, debit] of byCurrency) {
     const limit = rules.limits[currency];
     if (!limit) continue;
     const active = LIMITS.filter((key) => limit[key]);
@@ -103,8 +108,14 @@ export function decisionStatus(beloStatus) {
   return 'requested';
 }
 
-export function recordDecision(list, entry) {
-  return [entry, ...list.filter((item) => item.id !== entry.id)].slice(0, MAX_DECISIONS);
+const counts = (item, now) => (item.status === 'requested' || item.status === 'success') &&
+  new Date(item.at).getFullYear() === now.getFullYear() && new Date(item.at).getMonth() === now.getMonth();
+
+// Trims the oldest entries that do not count toward this month's budget; entries that count are always kept, so the cap never frees budget.
+export function recordDecision(list, entry, now = new Date()) {
+  const next = [entry, ...list.filter((item) => item.id !== entry.id)];
+  for (let i = next.length - 1; next.length > MAX_DECISIONS && i > 0; i--) if (!counts(next[i], now)) next.splice(i, 1);
+  return next;
 }
 
 export function updateDecision(list, id, beloStatus) {
@@ -124,9 +135,7 @@ export function decisionsFrom(value) {
 export function monthSpent(list, now = new Date()) {
   const spent = new Map();
   for (const item of list) {
-    if (item.status !== 'requested' && item.status !== 'success') continue;
-    const at = new Date(item.at);
-    if (at.getFullYear() !== now.getFullYear() || at.getMonth() !== now.getMonth()) continue;
+    if (!counts(item, now)) continue;
     for (const debit of item.debits) spent.set(debit.currency, (spent.get(debit.currency) ?? 0n) + units(debit.amount));
   }
   return Object.fromEntries([...spent].map(([currency, amount]) => [currency, fromMinor(amount)]));

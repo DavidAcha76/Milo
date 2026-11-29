@@ -173,3 +173,22 @@ test('decisionEntry nombra el destino real de transferencias y conversiones', ()
     debits:[{ currency:'ARGt', amount:'1000' }] }, verdict, 'success');
   assert.equal(describeDecision(swap), 'belo completó la conversión USDT/ARGt por 1000 ARGt.');
 });
+
+test('recordDecision no descarta gasto del mes al recortar', () => {
+  const now = new Date();
+  let list = [entry('kept','success','300',now.toISOString())];
+  for (let i = 0; i < 205; i++) list = recordDecision(list, entry('b' + i, 'blocked', '1', now.toISOString()));
+  assert.equal(list.length, 200);
+  assert.ok(list.some((item) => item.id === 'kept'));
+  assert.deepEqual(monthSpent(list, now), { USDC:'300' });
+});
+
+test('débitos ilegibles con límites bloquean', () => {
+  const rules = withLimits({ USDC:{ perOperation:'5' } });
+  const empty = checkOperation({ rules, kind:'pix', debits:[], balances:[] });
+  assert.equal(empty.allowed, false);
+  assert.equal(empty.reasons[0].rule, 'debit');
+  const noCurrency = checkOperation({ rules, kind:'pix', debits:[{ asset:'USDC', amount:'50' }], balances:[] });
+  assert.equal(noCurrency.allowed, false);
+  assert.equal(checkOperation({ rules:rulesFrom(), kind:'pix', debits:[], balances:[] }).allowed, true);
+});
