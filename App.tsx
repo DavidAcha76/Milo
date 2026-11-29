@@ -156,8 +156,8 @@ function PraxisScreen() {
   function toolOpened(tool: string) {
     const opened = tool === 'dashboard' ? null : tool;
     if (route.page === 'consultor' && route.tool !== opened) {
-      writeRoute('consultor', opened);
-      setRoute({ page: 'consultor', tool: opened });
+      writeRoute('consultor', opened, { origin: opened ? route.origin : undefined });
+      setRoute({ ...route, tool: opened });
     }
     if (tool === 'dashboard') {
       const y = dashboardY.current;
