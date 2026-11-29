@@ -28,7 +28,6 @@ function totals(debits) {
     if (!currency) { unreadable = true; continue; }
     const amount = decimalMinor(typeof value === 'string' ? value.trim() : value);
     const prior = byCurrency.has(currency) ? byCurrency.get(currency) : 0n;
-    // An unreadable debit poisons its currency's total so a configured limit fails closed.
     byCurrency.set(currency, amount == null || prior == null ? null : prior + amount);
   }
   return { byCurrency, unreadable };
@@ -39,7 +38,7 @@ function balanceOf(balances, currency) {
   return row ? decimalMinor(String(balanceAmount(row) ?? '')) : null;
 }
 
-export function checkOperation({ rules, kind, debits, balances, spent = {}, reserved = {} }) {
+export function checkOperation({ rules, kind, debits, balances, spent = {}, reserved = {}, pending = {} }) {
   const checked = ['operation'];
   const reasons = [];
   const allowedBy = ['operación habilitada'];
@@ -50,7 +49,6 @@ export function checkOperation({ rules, kind, debits, balances, spent = {}, rese
   const own = (map, currency) => units(Object.entries(map).find(([code]) => currencyCode(code) === currency)?.[1]);
   const { byCurrency, unreadable } = totals(debits);
   const limited = Object.values(rules.limits).some((limit) => LIMITS.some((key) => limit[key]));
-  // Without a readable currency per debit, no limit can be applied, so any configured limit fails closed.
   if (limited && unreadable) block('debit', null, null, 'No pude leer qué saldos debita esta operación para comprobar tus límites.');
   for (const [currency, debit] of byCurrency) {
     const balance = balanceOf(balances, currency);
@@ -74,7 +72,7 @@ export function checkOperation({ rules, kind, debits, balances, spent = {}, rese
     }
     if (limit.keep) {
       if (balance == null) { block('keep', currency, null, 'No pude leer tu saldo en ' + currency + ' para comprobar tu mínimo.'); continue; }
-      const available = balance - own(reserved, currency);
+      const available = balance - own(reserved, currency) - own(pending, currency);
       const after = available - debit;
       if (after < units(limit.keep)) block('keep', currency, floor(available - units(limit.keep)), 'Te quedarían ' + money(after, currency) +
         ' disponibles y tu mínimo es ' + money(units(limit.keep), currency) + '.');
@@ -89,7 +87,6 @@ const MAX_DECISIONS = 200;
 const kindText = { pix:'el Pix', transfer:'la transferencia' };
 const ruleText = { operation:'operación habilitada', perOperation:'tope por operación', monthly:'presupuesto del mes', keep:'mínimo a conservar' };
 
-// Payments titles a transfer "label · type" and a swap "Conversión A a B"; the log names who or what pair instead.
 function decisionTitle(quote) {
   if (quote.kind === 'swap') return quote.args?.pairCode ?? quote.title ?? '';
   if (quote.kind !== 'transfer') return quote.title ?? '';
@@ -97,7 +94,6 @@ function decisionTitle(quote) {
   return label && label !== quote.args?.addressType ? label : quote.args?.address ?? label;
 }
 
-// Same currency the payment screen shows for the quoted amount: BRL for Pix, the paid currency for transfers, the received one for swaps.
 const amountCurrency = (quote) => quote.kind === 'pix' ? 'BRL' : quote.kind === 'swap' ? quote.args?.pairCode?.split('/')[0] : quote.args?.currency;
 
 export function decisionEntry(quote, verdict, status, now = new Date()) {
@@ -123,29 +119,30 @@ export function decisionStatus(beloStatus) {
 const counts = (item, now) => (item.status === 'requested' || item.status === 'success') &&
   new Date(item.at).getFullYear() === now.getFullYear() && new Date(item.at).getMonth() === now.getMonth();
 
-// Trims the oldest entries that do not count toward this month's budget; entries that count are always kept, so the cap never frees budget.
 export function recordDecision(list, entry, now = new Date()) {
   const next = [entry, ...list.filter((item) => item.id !== entry.id)];
-  for (let i = next.length - 1; next.length > MAX_DECISIONS && i > 0; i--) if (!counts(next[i], now)) next.splice(i, 1);
+  for (let i = next.length - 1; next.length > MAX_DECISIONS && i > 0; i--) {
+    if (next[i].status !== 'requested' && !counts(next[i], now)) next.splice(i, 1);
+  }
   return next;
 }
 
 export function updateDecision(list, id, beloStatus) {
   const index = list.findIndex((item) => item.id === id);
-  if (index < 0 || list[index].status === 'blocked') return list;
+  if (index < 0 || list[index].status !== 'requested') return list;
   const status = decisionStatus(beloStatus);
   if (list[index].status === status) return list;
   return list.map((item, i) => i === index ? { ...item, status } : item);
 }
 
-// Once belo settles, the balance is read again so the explanation shows what is really left instead of the estimate.
 export function settleBalances(list, id, balances) {
-  if (!list.some((item) => item.id === id)) return list;
-  return list.map((item) => item.id !== id ? item : { ...item, leftSettled:true,
-    left:[...new Set(item.debits.map((debit) => debit.currency))].flatMap((currency) => {
-      const balance = balanceOf(balances, currency);
-      return balance == null ? [] : [{ currency, amount:fromMinor(balance) }];
-    }) });
+  const entry = list.find((item) => item.id === id);
+  if (entry?.status !== 'success' || entry.leftSettled) return list;
+  const currencies = [...new Set(entry.debits.map((debit) => debit.currency))];
+  const observed = currencies.map((currency) => balanceOf(balances, currency));
+  if (!currencies.length || observed.some((value) => value === null)) return list;
+  const left = currencies.map((currency, index) => ({ currency, amount:fromMinor(observed[index]) }));
+  return list.map((item) => item.id === id ? { ...item, leftSettled:true, left } : item);
 }
 
 export function decisionsFrom(value) {
@@ -154,13 +151,20 @@ export function decisionsFrom(value) {
     Array.isArray(item.debits) && Array.isArray(item.checked) && Array.isArray(item.reasons));
 }
 
-export function monthSpent(list, now = new Date()) {
+function sumDecisionDebits(list) {
   const spent = new Map();
   for (const item of list) {
-    if (!counts(item, now)) continue;
     for (const debit of item.debits) spent.set(debit.currency, (spent.get(debit.currency) ?? 0n) + units(debit.amount));
   }
   return Object.fromEntries([...spent].map(([currency, amount]) => [currency, fromMinor(amount)]));
+}
+
+export function monthSpent(list, now = new Date()) {
+  return sumDecisionDebits(list.filter((item) => counts(item, now)));
+}
+
+export function pendingDebits(list) {
+  return sumDecisionDebits(list.filter((item) => item.status === 'requested'));
 }
 
 const plainMoney = (amount, currency) => amount + ' ' + currency;
@@ -174,7 +178,6 @@ function operationText(entry, money) {
   return (kindText[entry.kind] ?? 'la operación') + ' a ' + entry.title + ' por ' + (quoted && !same ? quoted + ' (se debitan ' + debits + ')' : debits);
 }
 
-// Entries saved before the explanation fields existed only name the rules that were checked.
 function rulesExplained(entry) {
   if (!Array.isArray(entry.allowedBy)) {
     const rules = [...new Set(entry.checked.map((key) => key.split(':')[0]))].filter((key) => ruleText[key]);
@@ -183,7 +186,6 @@ function rulesExplained(entry) {
   return 'Lo permitieron tus reglas: ' + entry.allowedBy.join(', ') + '.' + (entry.allowedBy.length > 1 ? '' : ' No tenés límites para esta moneda.');
 }
 
-// `money` lets the screen format amounts the way the rest of the UI does; tests and plain text use the raw values.
 export function describeDecision(entry, money = plainMoney) {
   const what = operationText(entry, money);
   if (entry.status === 'blocked') return ['Praxis bloqueó ' + what + '.', ...entry.reasons].join(' ');

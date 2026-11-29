@@ -109,11 +109,14 @@ test('recordDecision reemplaza por id', () => {
   assert.equal(list[0].status, 'requested');
 });
 
-test('recordDecision conserva 200', () => {
+test('recordDecision recorta el historial sin perder solicitudes pendientes', () => {
   let list = [];
-  for (let i = 0; i < 205; i++) list = recordDecision(list, entry('q' + i, 'requested', '1', '2026-11-01'));
+  const now = new Date(2026, 11, 1);
+  list = recordDecision(list, entry('pending','requested','1','2026-10-01'), now);
+  for (let i = 0; i < 205; i++) list = recordDecision(list, entry('q' + i, 'blocked', '1', '2026-11-01'), now);
   assert.equal(list.length, 200);
   assert.equal(list[0].id, 'q204');
+  assert.equal(list.at(-1).id, 'pending');
 });
 
 test('updateDecision no toca bloqueadas', () => {

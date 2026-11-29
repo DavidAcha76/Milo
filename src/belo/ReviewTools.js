@@ -50,6 +50,8 @@ export function MonthReview({ settings, fetchRange, run, busy }) {
     <Panel title="Cierre de mes" hint="Compará entradas, salidas y comisiones por moneda. El detalle de belo se puede compartir como CSV.">
       <Choices items={options.map((value)=>[value,monthText(value)])} value={month} onChange={(value)=>{requestedMonth.current=value;setMonth(value);setData(null);setNotice('');}} />
       <Button disabled={busy} onPress={()=>run(async()=>{
+        setData(null);
+        setNotice('');
         const current=await fetchRange(range);
         const prior=await fetchRange(monthRange(previous));
         if (requestedMonth.current === month) setData({month,previousMonth:previous,current,previous:prior});
@@ -72,7 +74,7 @@ export function MonthReview({ settings, fetchRange, run, busy }) {
   </View>;
 }
 
-export function Pending({ book, movements, balances, settings, go, inspectMovement, onReconcile, busy }) {
+export function Pending({ book, history, movements, balances, settings, go, inspectMovement, onReconcile, busy, loading = false }) {
   const plan=cashPlan(book,balances);
   const [receipt,setReceipt]=useState(null);
   const review = book.payments.find((row) => row.id === receipt?.id && row.status === 'review' && row.ref.type === 'commitment');
@@ -81,8 +83,20 @@ export function Pending({ book, movements, balances, settings, go, inspectMoveme
   const canReconcile = target && receipt.status === 'success' && receipt.kind === 'out' &&
     value.currency === target.currency && decimalMinor(value.amount) > 0n && entryState(book,target).state !== 'closed';
   const planned=[...book.receivables,...book.commitments].filter((row)=>row.due<=plan.horizon&&entryState(book,row).open!=='0');
-  const unresolved=book.payments.filter((row)=>row.status==='requested'||row.status==='review');
-  const approval=movements.filter((row)=>['pending','awaiting_approval'].includes(row.status)&&!unresolved.some((item)=>item.id===row.id));
+  const decisions = new Map(settings.decisions.map((entry) => [entry.id, entry]));
+  const pending = new Map();
+  for (const row of movements) {
+    const decision = decisions.get(row.id);
+    if (['pending','awaiting_approval'].includes(row.status) && (!decision || decision.status === 'requested')) {
+      pending.set(row.id, row);
+    }
+  }
+  for (const entry of decisions.values()) {
+    if (entry.status === 'requested' && !pending.has(entry.id)) pending.set(entry.id, { ...entry, label:entry.title });
+  }
+  for (const row of book.payments) {
+    if (row.status === 'requested' || row.status === 'review') pending.set(row.id, row);
+  }
   const tags=tagsFor(movements,settings);
   const unclassified=movements.filter((row)=>['out','in'].includes(row.kind)&&row.status==='success'&&category(row,tags)==='unknown');
   const unpaidProjects=book.projects.filter((item)=>item.allocations.some((allocation)=>allocation.parts.some((part)=>part.status==='open')));
@@ -90,9 +104,10 @@ export function Pending({ book, movements, balances, settings, go, inspectMoveme
     (decimalMinor(share)||0n)>item.payments.filter((repay)=>repay.part===i).reduce((total,repay)=>total+(decimalMinor(repay.amount)||0n),0n)));
   return <View style={{gap:14}}>
     <Panel title="Pendientes para revisar">
-      {!planned.length&&!unresolved.length&&!approval.length&&!unclassified.length&&!unpaidProjects.length&&!travel.length&&
+      {(history ? history.truncated : !busy && !loading) && <Note>El historial de belo está incompleto. Podés consultar las solicitudes guardadas en Praxis.</Note>}
+      {history && !history.truncated && !planned.length&&!pending.size&&!unclassified.length&&!unpaidProjects.length&&!travel.length&&
         <Note>Al día con los movimientos y planes consultados.</Note>}
-      {[...unresolved,...approval].map((item)=><View key={item.id} style={line}>
+      {[...pending.values()].map((item)=><View key={item.id} style={line}>
         <T>{item.label??item.who??'Operación de belo'} · {item.status==='review'?'Revisá importe y moneda':statusText(item.status==='requested'?'pending':item.status,item.approval)}</T>
         <Button small tone="outline" disabled={busy} onPress={()=>inspectMovement(item).then(setReceipt)}>Consultar estado</Button>
       </View>)}

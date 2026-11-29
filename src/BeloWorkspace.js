@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Button, C, T } from './ui';
@@ -11,25 +11,63 @@ import Receive from './belo/Receive';
 import Goals, { codeOf } from './belo/Goals';
 import { MovementList, Search, Split, Summary, bucket, moneyText } from './belo/MovementViews';
 import { OperationStatus, Payment } from './belo/Payments';
-import { Panel, Choices, Entry, Note, line, statusText } from './belo/components';
+import { Panel, Choices, Entry, Note, statusText } from './belo/components';
 import CashPlanning from './belo/Plans';
 import ProjectPlans from './belo/ProjectPlans';
 import { FinancialProfiles, Remittance } from './belo/IncomePlans';
 import { MonthReview, Pending, Preferences } from './belo/ReviewTools';
 import { DecisionLog, RulesPanel } from './belo/Rules';
-import { bookFrom, cashPlan, linkReceipt, profileTypes, reconcileOperation, reserveOperation } from '../shared/praxis-plans.mjs';
+import { ScreenHeading, toolTitle } from './belo/PraxisDashboard';
+import { Reveal } from './scroll';
+import { bookFrom, cashPlan, linkReceipt, profileTypes, reconcileOperation } from '../shared/praxis-plans.mjs';
 import { decisionsFrom, rulesFrom } from '../shared/praxis-rules.mjs';
 import { guardClient } from '../shared/praxis-guard.mjs';
+const routeText = (route) => JSON.stringify([route.currency, route.network, route.address, route.memo ?? '']);
+const routeAliasPrefix = 'praxis.belo.route.';
 async function localAccountKey(routes) {
-  const anchor = routes.map((route) => JSON.stringify([route.currency, route.network, route.address, route.memo ?? ''])).sort().join('\n');
+  const anchor = routes.map(routeText).sort().join('\n');
   return anchor ? 'praxis.belo.annotations.' + await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, anchor) : null;
+}
+async function accountKeyFor(routes, storage = AsyncStorage) {
+  if (!routes.length) return null;
+  const aliases = await Promise.all(routes.map(async (route) =>
+    routeAliasPrefix + await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, routeText(route))));
+  let key = null;
+  try {
+    const votes = new Map();
+    for (const [, value] of await storage.multiGet(aliases)) if (value) votes.set(value, (votes.get(value) ?? 0) + 1);
+    key = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  } catch {
+    key = null;
+  }
+  key ??= await localAccountKey(routes);
+  await storage.multiSet(aliases.map((alias) => [alias, key])).catch(() => {});
+  return key;
 }
 
 const demoKey = 'praxis.belo.annotations.demo';
 const initialSettings = { tags:{}, merchantRules:{}, goals:[], incomePattern:'', coverageConfirmed:false, book:bookFrom(), rules:rulesFrom(), decisions:[] };
 const initialFields = { text:'', days:7, currency:'', amount:'', network:'', mode:'all' };
-const accountTabs = ['agent','receive','verify','review','pay','repeat','swap','balances'];
-const planTabs = ['projects','split','remittance','profiles','cash','pending','month','goals','rules','log','preferences'];
+let settingsWrites = Promise.resolve();
+
+async function readSettings(key, fallback = initialSettings) {
+  if (!key) return fallback;
+  const contents = await AsyncStorage.getItem(key);
+  if (contents === null) return initialSettings;
+  try {
+    const stored = JSON.parse(contents);
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored) ||
+        (stored.decisions !== undefined && !Array.isArray(stored.decisions)) ||
+        (stored.rules !== undefined && (!stored.rules || typeof stored.rules !== 'object' || Array.isArray(stored.rules)))) {
+      throw new Error('Invalid account settings');
+    }
+    return { ...initialSettings, ...stored, book:bookFrom(stored.book),
+      rules:rulesFrom(stored.rules), decisions:decisionsFrom(stored.decisions) };
+  } catch {
+    throw new Error('Praxis no pudo leer los planes y límites guardados de esta cuenta.');
+  }
+}
+const historyKey = (filter) => (filter.period || filter.days) + '|' + (currencyCode(filter.currency) || '');
 
 function BalanceList({ balances }) {
   return <Panel title="Saldos disponibles en belo">
@@ -42,21 +80,15 @@ function BalanceList({ balances }) {
   </Panel>;
 }
 
-export default function BeloWorkspace({ client: baseClient }) {
+export default function BeloWorkspace({ client: baseClient, initialTool, dashboard, onToolOpened, desktop = false }) {
   const client = useMemo(() => guardClient(baseClient, {
     read: async () => {
       await accountRestore.current;
-      // Saved rules live under the account key; without it the defaults would silently allow everything.
-      if (baseClient.live && !storeKey.current) {
-        const error = new Error('Praxis todavía no identificó tu cuenta para leer tus reglas. Abrí Recibir cripto para reintentar y volvé a cotizar.');
-        error.name = 'PraxisBlocked';
-        throw error;
-      }
-      return settingsRef.current;
+      return readSettings(storeKey.current, settingsRef.current);
     },
-    write: (update) => persist((current) => ({ ...current, decisions:update(decisionsFrom(current.decisions)) })),
+    write: persist,
   }), [baseClient]);
-  const [tab,setTab] = useState('agent');
+  const [tab,setTab] = useState('dashboard');
   const [routes,setRoutes] = useState([]);
   const [routeState,setRouteState] = useState('loading');
   const [routeError,setRouteError] = useState('');
@@ -97,25 +129,49 @@ export default function BeloWorkspace({ client: baseClient }) {
   const [settings,setSettings] = useState(initialSettings);
   const settingsRef = useRef(initialSettings);
   const storeKey = useRef(null);
-  const writes = useRef(Promise.resolve());
   const approvalWrites = useRef(Promise.resolve());
   const routeRequest = useRef(null);
   const accountRestore = useRef(null);
   const running = useRef(false);
+  const [loads, setLoads] = useState(0);
+  const inflight = useRef(new Set());
+  const errorFromLoad = useRef(false);
+  const historyCache = useRef(new Map());
+  const historyRequest = useRef(0);
+  const movementRequest = useRef(0);
+  const askRequest = useRef(0);
+  const [opening, setOpening] = useState(null);
   const active = useRef(true);
-  const currentTab = useRef('agent');
+  const currentTab = useRef('dashboard');
 
+  function fail(err, startedOn, fromLoad) {
+    if (!active.current || err?.name === 'AbortError' || currentTab.current !== startedOn) return;
+    errorFromLoad.current = fromLoad;
+    setError(err?.message || 'No se pudo completar esta consulta.');
+  }
   async function run(task) {
     if (running.current) return false;
     running.current = true;
+    const startedOn = currentTab.current;
     setError(''); setBusy(true);
     try { await task(); return true; }
-    catch (err) {
-      if (active.current && err?.name !== 'AbortError') setError(err?.message || 'No se pudo completar esta consulta.');
-      return false;
-    } finally {
+    catch (err) { fail(err, startedOn, false); return false; }
+    finally {
       running.current = false;
       if (active.current) setBusy(false);
+    }
+  }
+  async function load(task, key) {
+    if (key && inflight.current.has(key)) return false;
+    if (key) inflight.current.add(key);
+    const startedOn = currentTab.current;
+    if (errorFromLoad.current) setError('');
+    setLoads((count) => count + 1);
+    try { await task(); return true; }
+    catch (err) { fail(err, startedOn, true); return false; }
+    finally {
+      if (key) inflight.current.delete(key);
+      if (active.current) setLoads((count) => count - 1);
     }
   }
   function fetchRoutes() {
@@ -144,17 +200,14 @@ export default function BeloWorkspace({ client: baseClient }) {
     if (!key || storeKey.current) return;
     storeKey.current = key;
     accountRestore.current = (async () => {
-      const contents = await AsyncStorage.getItem(key).catch(() => null);
-      if (!active.current) return;
-      if (contents) {
-        try {
-          const stored = JSON.parse(contents);
-          const next = { ...initialSettings, ...stored, book:bookFrom(stored.book), rules:rulesFrom(stored.rules), decisions:decisionsFrom(stored.decisions) };
+      try {
+        const next = await readSettings(key);
+        if (active.current) {
           settingsRef.current = next;
           setSettings(next);
-        } catch {
-          // Invalid local data must not prevent access to the connected account.
         }
+      } catch (err) {
+        if (active.current) setError(err.message);
       }
       if (client.live && !tracked.current) {
         const approval = await loadApproval(key).catch(() => null);
@@ -166,7 +219,7 @@ export default function BeloWorkspace({ client: baseClient }) {
   async function refreshRoutes() {
     const data = await fetchRoutes();
     if (client.live && !storeKey.current && data.length) {
-      await restoreAccount(await localAccountKey(data));
+      await restoreAccount(await accountKeyFor(data));
     }
   }
   useEffect(() => {
@@ -180,24 +233,36 @@ export default function BeloWorkspace({ client: baseClient }) {
       }
     }
     void boot();
+    if (initialTool) openTab(initialTool);
+    else if (!historyCache.current.has(historyKey(initialFields))) {
+      readHistory(client,range(initialFields.days))
+        .then((data) => { if (!historyCache.current.has(historyKey(initialFields))) historyCache.current.set(historyKey(initialFields),data); })
+        .catch(() => {});
+    }
     return () => { active.current = false; };
   },[client]);
-  function persist(update) {
-    const operation=writes.current.then(async ()=>{
+  function persist(update, { confirmation = false } = {}) {
+    const operation = settingsWrites.then(async () => {
       await accountRestore.current;
-      const key=storeKey.current;
-      async function write() {
-        const stored=key?await AsyncStorage.getItem(key):null;
-        const current=stored?JSON.parse(stored):settingsRef.current;
-        const values=update({...initialSettings,...current,book:bookFrom(current.book)});
-        if (key) await AsyncStorage.setItem(key,JSON.stringify(values));
-        settingsRef.current=values;
-        if(active.current)setSettings(values);
+      const key = storeKey.current;
+      const locks = Platform.OS === 'web' ? globalThis.navigator?.locks : null;
+      if (confirmation && baseClient.live) {
+        if (!key) throw new Error('Praxis todavía no identificó tu cuenta para leer tus reglas. Abrí Recibir cripto para reintentar.');
+        if (Platform.OS === 'web' && !locks) {
+          throw new Error('Este navegador no permite coordinar aprobaciones entre pestañas. Usá un navegador actualizado para operar.');
+        }
       }
-      if(key && Platform.OS==='web' && globalThis.navigator?.locks) await navigator.locks.request(key,write);
+      async function write() {
+        const current = await readSettings(key, settingsRef.current);
+        const values = await update(current);
+        if (key && values !== current) await AsyncStorage.setItem(key, JSON.stringify(values));
+        settingsRef.current = values;
+        if (active.current) setSettings(values);
+      }
+      if (key && locks) await locks.request(key, write);
       else await write();
     });
-    writes.current=operation.catch(()=>{});
+    settingsWrites = operation.catch(() => {});
     return operation;
   }
   async function saveSettings(update) {
@@ -205,10 +270,6 @@ export default function BeloWorkspace({ client: baseClient }) {
     return run(()=>persist(update));
   }
   const mutate=(change)=>saveSettings((current)=>({...current,book:change(current.book)}));
-  const beforeConfirm=(context,quote)=>{
-    if(!complete) throw new Error('Esperá a que se carguen tus planes.');
-    return persist((current)=>({...current,book:reserveOperation(current.book,context,quote)}));
-  };
   const getFresh=async (movement)=>{
     const latest=getMovement(unwrap(await client.call('get_transaction',{transactionId:movement.id})));
     if(!latest || latest.id!==movement.id) throw new Error('belo no devolvió el comprobante solicitado.');
@@ -216,7 +277,7 @@ export default function BeloWorkspace({ client: baseClient }) {
   };
   async function inspectMovement(movement) {
     let latest;
-    const ok=await run(async ()=>{
+    const ok=await load(async ()=>{
       latest=await getFresh(movement);
       if(settingsRef.current.book.payments.some((row)=>row.id===latest.id&&['requested','review'].includes(row.status))){
         await persist((current)=>({...current,book:reconcileOperation(current.book,latest)}));
@@ -239,31 +300,50 @@ export default function BeloWorkspace({ client: baseClient }) {
   },[tracker]);
   async function fetchHistory(filter, mode) {
     const code = currencyCode(filter.currency);
-    const data = await readHistory(client,{ ...range(filter.days), ...(code ? { currency:code } : {}) });
-    if (currentTab.current !== mode) return;
-    setHistory(data);
-    setSubmitted({ ...filter, currency:code, amount:plainAmount(filter.amount) || '' });
+    const key = historyKey(filter);
+    const ticket = ++historyRequest.current;
+    const show = (data) => {
+      if (currentTab.current !== mode || ticket !== historyRequest.current) return;
+      setHistory(data);
+      setSubmitted({ ...filter, currency:code, amount:plainAmount(filter.amount) || '' });
+    };
+    if (historyCache.current.has(key)) show(historyCache.current.get(key));
+    try {
+      const data = await readHistory(client,{
+        ...range(filter.days, undefined, filter.period), ...(code ? { currency:code } : {}),
+      });
+      historyCache.current.set(key, data);
+      show(data);
+    } catch (err) {
+      historyCache.current.delete(key);
+      show(null);
+      throw err;
+    }
   }
   function openTab(mode, filter, draft) {
-    if (running.current) return;
+    if (running.current && mode !== 'dashboard') return;
     const longer=['cash','pending','projects','profiles','remittance'].includes(mode);
     const nextFields = { ...initialFields, ...(longer?{days:90}:{}), ...filter };
     setPayDraft(draft??null);
     if(mode==='pay')setChannel(draft?.kind??'transfer');
     currentTab.current = mode;
     setTab(mode); setSelected(null); setHistory(null); setFields(nextFields); setSubmitted(nextFields); setError('');
-    if (mode === 'agent') return;
-    void run(async () => {
-      if (mode === 'receive' && (!client.live || routeState === 'error')) await refreshRoutes();
-      if (['balances','goals','cash','pending'].includes(mode)) {
-        try { setBalances(rows(await client.call('get_balances'),['balances','currencies','items']).filter((r) => codeOf(r))); }
-        catch (err) { if (mode === 'balances') throw err; setBalances([]); setError(err.message); }
-      }
-      if (['goals','profiles'].includes(mode)) {
-        try {setVaults(rows(await client.call('list_vaults'),['vaults','items']).filter((v) => v.id));}
-        catch (err) {setVaults([]);setError(err.message);}
-      }
-      if (longer||['verify','review','split','repeat'].includes(mode)) await fetchHistory(nextFields,mode);
+    onToolOpened(mode);
+    if (mode === 'agent' || mode === 'dashboard') return;
+    void load(async () => {
+      const jobs = [];
+      if (mode === 'receive' && (!client.live || routeState === 'error')) jobs.push(refreshRoutes());
+      if (['balances','goals','cash','pending'].includes(mode)) jobs.push((async () => {
+        try { setBalances(rows(await client.call('get_balances'),['balances','currencies','items'],'belo devolvió saldos que Praxis no pudo leer. Volvé a consultar.').filter((r) => codeOf(r))); }
+        catch (err) { if (mode !== 'balances') setBalances([]); throw err; }
+      })());
+      if (['goals','profiles'].includes(mode)) jobs.push((async () => {
+        try { setVaults(rows(await client.call('list_vaults'),['vaults','items'],'belo devolvió alcancías que Praxis no pudo leer. Volvé a consultar.').filter((v) => v.id)); }
+        catch (err) { setVaults([]); throw err; }
+      })());
+      if (longer||['verify','review','split','repeat'].includes(mode)) jobs.push(fetchHistory(nextFields,mode));
+      const failed = (await Promise.allSettled(jobs)).find((result) => result.status === 'rejected');
+      if (failed) throw failed.reason;
     });
   }
   function ask(value = question) {
@@ -291,42 +371,54 @@ export default function BeloWorkspace({ client: baseClient }) {
       rules:'Podés elegir qué operaciones habilitar y fijar presupuesto, tope y mínimo por moneda.',
       log:'Cada operación que Praxis comprueba queda acá con su explicación.',
     }[action] : 'Puedo ayudarte a consultar la cuenta conectada, recibir cripto, revisar un Pix, preparar un pago y seguir metas con los datos de belo.');
+    const ticket = ++askRequest.current;
+    const latest = () => ticket === askRequest.current;
+    const later = (task) => void load(task);
     const parsed = questionFilters(value);
     if(!parsed.currency&&['balances','verify'].includes(action)) parsed.currency=settingsRef.current.book.preferences.currency||'';
-    if(action==='cash') void run(async ()=>{
-      const funds=rows(await client.call('get_balances'),['balances','currencies','items']).filter((row)=>codeOf(row));
+    if(action==='cash') later(async ()=>{
+      const funds=rows(await client.call('get_balances'),['balances','currencies','items'],'belo devolvió saldos que Praxis no pudo leer. Volvé a consultar.').filter((row)=>codeOf(row));
       const plan=cashPlan(settingsRef.current.book,funds);
       const figures=plan.breakdown.filter((row)=>row.free!==null).map((row)=>moneyText(row.free,row.currency));
+      if (!latest()) return;
       setAnswer(figures.length?'Disponible tras las reservas y compromisos hasta el '+plan.horizon+' · '+figures.join(' · '):
         'belo no devolvió saldos para calcular el disponible.');
       setConsultEvidence({checkedAt:new Date().toISOString()});
     });
-    if (action === 'verify' && (parsed.amount || parsed.text)) void run(async () => {
-      const filters = { ...range(parsed.days), ...(parsed.currency ? {currency:parsed.currency} : {}) };
+    if (action === 'verify' && (parsed.amount || parsed.text)) later(async () => {
+      const filters = { ...range(parsed.days, undefined, parsed.period), ...(parsed.currency ? {currency:parsed.currency} : {}) };
       const read = await readHistory(client,filters);
       const found = evidenceFor(read,{ ...parsed,mode:'in' });
+      if (!latest()) return;
       setAnswer(found.length === 1 ? 'Encontré un ingreso que coincide con tu búsqueda.'
         : found.length ? 'Encontré ' + found.length + ' ingresos que coinciden. Compará sus comprobantes.'
-          : 'En los movimientos consultados no aparece un ingreso que coincida.');
+          : read.truncated ? 'La consulta fue parcial. No encontré coincidencias entre los movimientos que pude revisar.'
+            : 'En los movimientos consultados no aparece un ingreso que coincida.');
       setConsultEvidence({ ...parsed, ...read, found });
     });
-    if (action === 'review') void run(async () => {
-      const read = await readHistory(client,range(parsed.days));
+    if (action === 'review') later(async () => {
+      const read = await readHistory(client,{
+        ...range(parsed.days, undefined, parsed.period), ...(parsed.currency ? { currency:parsed.currency } : {}),
+      });
       const summary = review(read,tagsFor(read.movements,settingsRef.current));
-      setAnswer('En ' + parsed.days + ' días · entradas ' + (bucket(summary.income) || 'sin entradas identificadas') +
+      if (!latest()) return;
+      const period = { month:'Este mes', today:'Hoy' }[parsed.period] ?? 'En ' + parsed.days + ' días';
+      setAnswer(period + ' · entradas ' + (bucket(summary.income) || 'sin entradas identificadas') +
         ' · salidas ' + (bucket(summary.sent) || 'sin salidas identificadas') + '.');
       setConsultEvidence({ ...parsed,...read });
     });
-    if (action === 'goals') void run(async () => {
-      const list = rows(await client.call('list_vaults'),['vaults','items']);
+    if (action === 'goals') later(async () => {
+      const list = rows(await client.call('list_vaults'),['vaults','items'],'belo devolvió alcancías que Praxis no pudo leer. Volvé a consultar.');
       setVaults(list.filter((v) => v.id));
       const names = list.slice(0,4).map((v) => [v.name ?? v.details?.name ?? 'Alcancía',moneyText(v.balance,codeOf(v))].join(' · '));
+      if (!latest()) return;
       setAnswer(names.length ? names.join(' | ') : 'belo no devolvió alcancías para esta conexión. Podés registrar una meta y vincular un saldo disponible.');
       setConsultEvidence({ checkedAt:new Date().toISOString() });
     });
-    if (action === 'balances') void run(async () => {
-      const data = rows(await client.call('get_balances'),['balances','currencies','items']).filter((row) => codeOf(row));
+    if (action === 'balances') later(async () => {
+      const data = rows(await client.call('get_balances'),['balances','currencies','items'],'belo devolvió saldos que Praxis no pudo leer. Volvé a consultar.').filter((row) => codeOf(row));
       const matching = parsed.currency ? data.filter((row) => codeOf(row) === parsed.currency) : data;
+      if (!latest()) return;
       setAnswer(matching.length ? 'Disponible · ' + matching.map((row) =>
         moneyText(row.balance ?? row.available ?? row.amount,codeOf(row))).join(' · ')
         : 'belo no devolvió un saldo disponible para esa consulta.');
@@ -337,23 +429,35 @@ export default function BeloWorkspace({ client: baseClient }) {
     ...submitted,
     mode: { verify:'in', split:'pix', repeat:'out' }[tab] || 'all',
   }).filter((m) => !['split','repeat'].includes(tab) || m.status === 'success') : [];
-  const openMovement = (movement) => run(async () => {
-    const current = getMovement(unwrap(await client.call('get_transaction',{transactionId:movement.id})));
-    if (!current || current.id !== movement.id) throw new Error('belo no devolvió el comprobante solicitado.');
-    setSelected(current);
-  });
+  const openMovement = (movement) => {
+    const ticket = ++movementRequest.current;
+    setOpening(movement.id);
+    return load(async () => {
+      try {
+        const current = getMovement(unwrap(await client.call('get_transaction',{transactionId:movement.id})));
+        if (ticket !== movementRequest.current) return;
+        if (!current || current.id !== movement.id) throw new Error('belo no devolvió el comprobante solicitado.');
+        setSelected(current);
+      } finally {
+        if (ticket === movementRequest.current && active.current) setOpening(null);
+      }
+    });
+  };
   const book=settings.book;
   const movements=history?.movements??[];
   const effectiveTags=tagsFor(selected?[...movements,selected]:movements,settings);
   const pay=(draft)=>openTab('pay',undefined,{...draft,planBook:draft.context?.ref?.type==='commitment'?book:null});
   const workflow={book, movements, mutate, onMovement, inspectMovement, pay, ready:complete, busy, demo:!client.live};
-  return <View style={{ gap:14 }}>
-    <Choices items={accountTabs.map((id) => [id, CAPABILITIES[id]?.title ?? 'Consultor'])} value={tab} onChange={(id) => openTab(id)} />
-    <Choices items={planTabs.map((id) => [id, CAPABILITIES[id].title])} value={tab} onChange={(id) => openTab(id)} />
-    {busy && <View style={line}><ActivityIndicator color={C.forest} /><Note>Consultando…</Note></View>}
-    {error ? <T color={C.danger} accessibilityLiveRegion="polite">{error}</T> : null}
-    {tracker && <OperationStatus client={client} tracker={tracker} setTracker={setTracker} run={run} busy={busy}
-      decision={settings.decisions.find((entry) => entry.id === tracker.id)} />}
+  const status = tracker && <OperationStatus client={client} tracker={tracker} setTracker={setTracker} run={run} load={load} busy={busy}
+    decision={settings.decisions.find((entry) => entry.id === tracker.id)} />;
+  const activity = busy ? 'Procesando…' : loads > 0 ? 'Actualizando…' : null;
+  return <View style={[styles.workspace, desktop && tab !== 'dashboard' && styles.desktopDetail]}>
+    {tab === 'dashboard' ? dashboard(openTab, busy, status, activity) :
+      <ScreenHeading title={toolTitle(tab)} eyebrow="Consultor" onBack={() => openTab('dashboard')} desktop={desktop}
+        backLabel="Volver al consultor" activity={activity} />}
+    <Reveal on={error}>{error ? <View style={styles.error}>
+      <T color={C.danger} accessibilityLiveRegion="polite">{error}</T>
+    </View> : null}</Reveal>
     {tab === 'agent' && <Panel title="Consultor de finanzas" hint="Preguntá por tu cuenta de belo o elegí un recorrido.">
       <Entry label="Tu consulta" value={question} onChange={setQuestion} placeholder="¿Me llegó un cobro?" />
       <Button disabled={busy || !question.trim()} onPress={() => ask()}>Consultar</Button>
@@ -374,21 +478,23 @@ export default function BeloWorkspace({ client: baseClient }) {
     </Panel>}
     {tab === 'receive' && <>
       {routeError ? <T color={C.danger} accessibilityLiveRegion="polite">{routeError}</T> : null}
-      <Receive routes={routes} live={client.live} run={run} routeState={routeState} onRefresh={() => run(refreshRoutes)} busy={busy}
+      <Receive routes={routes} live={client.live} run={load} routeState={routeState} onRefresh={() => load(refreshRoutes,'routes')} busy={busy}
         verify={(filter) => openTab('verify',filter)} />
     </>}
     {tab === 'balances' && <BalanceList balances={balances} />}
     {['review','verify','split','repeat'].includes(tab) && <>
       <Search fields={fields} setFields={setFields} busy={busy} mode={tab}
-        submit={() => run(async () => { setSelected(null); await fetchHistory(fields,tab); })} />
+        submit={() => load(async () => { setSelected(null); await fetchHistory(fields,tab); },'search')} />
       {history && tab === 'review' && <Summary value={review(history,effectiveTags)} />}
       {history && submitted.network && <Note>Resultados con red confirmada · {networkName(submitted.network)}.</Note>}
       {history && submitted.network && evidenceFor(history,{...submitted,network:'',mode:'in'}).some((item) => !movementNetwork(item)) &&
         <Note>Hay movimientos sin red informada. Quitá el filtro de red para revisar sus comprobantes.</Note>}
       {history?.truncated && tab !== 'review' && <Note>La búsqueda cubre una parte del período. Acotá las fechas o elegí la moneda.</Note>}
-      {tab === 'split' && <Split key={selected?.id} movement={selected} live={client.live} run={run} verify={(filter) => openTab('verify',filter)} {...workflow} />}
-      {tab === 'repeat' && <Payment key={selected?.id} client={client} movement={selected} mode="repeat" run={run} busy={busy} tracker={tracker} setTracker={setTracker} />}
-      {history && <MovementList key={tab} matches={matches} tags={effectiveTags} selected={selected} mode={tab}
+      <Reveal on={['split','repeat'].includes(tab) && selected?.id}>
+        {tab === 'split' && selected ? <Split key={selected.id} movement={selected} live={client.live} run={load} verify={(filter) => openTab('verify',filter)} {...workflow} /> : null}
+        {tab === 'repeat' && selected ? <Payment key={selected.id} client={client} movement={selected} mode="repeat" run={run} load={load} busy={busy} tracker={tracker} setTracker={setTracker} /> : null}
+      </Reveal>
+      {history && <MovementList key={tab} matches={matches} tags={effectiveTags} selected={selected} opening={opening} mode={tab}
         open={openMovement} saveTag={complete ? (movement,tag,remember) => saveSettings((s) => {
           const key=merchantCategoryKey(movement);
           const merchantRules={...s.merchantRules};
@@ -397,21 +503,24 @@ export default function BeloWorkspace({ client: baseClient }) {
         }) : null} />}
     </>}
     {tab === 'goals' && <Goals balances={balances} vaults={vaults} client={client} tags={tagsFor(forGoals?.movements??[],settings)}
-      settings={settings} ready={complete} onSave={saveSettings} run={run} busy={busy} history={forGoals}
-      loadHistory={(days) => run(async () => setForGoals(await readHistory(client,range(days))))} />}
-    {tab === 'swap' && <Payment client={client} mode="swap" draft={payDraft} run={run} busy={busy} tracker={tracker} setTracker={setTracker} beforeConfirm={beforeConfirm} />}
+      settings={settings} ready={complete} onSave={saveSettings} run={load} busy={busy} history={forGoals}
+      loadHistory={(days) => load(async () => {
+        setForGoals(null);
+        setForGoals(await readHistory(client, range(days)));
+      }, 'goals-history')} />}
+    {tab === 'swap' && <Payment client={client} mode="swap" draft={payDraft} run={run} load={load} busy={busy} tracker={tracker} setTracker={setTracker} />}
     {tab==='pay'&&<>
       {!payDraft?.context && !payDraft?.movement && <Choices items={ [['transfer','Transferencia'],['pix','Pix o QR Pix']] } value={channel} onChange={setChannel} />}
       <Payment key={channel+':'+(payDraft?.context?.label||payDraft?.movement?.id||'new')} client={client}
         mode={payDraft?.movement?'repeat':'new'} movement={payDraft?.movement} draft={{...payDraft,kind:channel}}
-        run={run} busy={busy} tracker={tracker} setTracker={setTracker} beforeConfirm={beforeConfirm} />
+        run={run} load={load} busy={busy} tracker={tracker} setTracker={setTracker} />
     </>}
     {tab==='projects'&&<ProjectPlans {...workflow} />}
     {tab==='remittance'&&<Remittance {...workflow} />}
     {tab==='profiles'&&<FinancialProfiles {...workflow} vaults={vaults} goals={()=>openTab('goals')} projects={()=>openTab('projects')} />}
     {tab==='cash'&&<CashPlanning {...workflow} balances={balances} convert={(target)=>openTab('swap',undefined,{target})} />}
-    {tab==='month'&&<MonthReview settings={settings} fetchRange={(filter)=>readHistory(client,filter)} run={run} busy={busy} />}
-    {tab==='pending'&&<Pending {...workflow} balances={balances} settings={settings} go={openTab}
+    {tab==='month'&&<MonthReview settings={settings} fetchRange={(filter)=>readHistory(client,filter)} run={load} busy={busy} />}
+    {tab==='pending'&&<Pending {...workflow} history={history} loading={loads > 0} balances={balances} settings={settings} go={openTab}
       onReconcile={(entry,movement) => onMovement(movement,(current,verified) => linkReceipt(current,'commitments',entry.id,verified))} />}
     {tab==='rules'&&<RulesPanel key={complete?'ready':'loading'} rules={settings.rules} decisions={settings.decisions} ready={complete} busy={busy}
       saveable={!client.live || !!storeKey.current}
@@ -419,5 +528,12 @@ export default function BeloWorkspace({ client: baseClient }) {
     {tab==='log'&&<DecisionLog decisions={settings.decisions} />}
     {tab==='preferences'&&<Preferences settings={settings} mutate={mutate} ready={complete} busy={busy}
       onForget={(key)=>saveSettings((s)=>({...s,merchantRules:Object.fromEntries(Object.entries(s.merchantRules).filter(([id])=>id!==key))}))} />}
+    {tab !== 'dashboard' && <Reveal on={tracker?.id}>{status}</Reveal>}
   </View>;
 }
+
+const styles = StyleSheet.create({
+  workspace: { gap: 14 },
+  error: { borderRadius: 14, borderWidth: 1, borderColor: '#6B3A35', backgroundColor: '#2E2220', padding: 12 },
+  desktopDetail: { width: '100%', maxWidth: 900, gap: 20 },
+});
