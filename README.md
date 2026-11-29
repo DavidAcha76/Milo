@@ -1,6 +1,6 @@
 # Praxis
 
-App en React Native con Expo para conectar una cuenta de belo a su MCP. La pestaña **Consultor** reúne recepción cripto, movimientos, pagos y conversiones, proyectos, reintegros, remesas, perfiles, planificación entre cobros y metas. Podés entrar con permisos de consulta, habilitar operaciones cuando las necesites o probar con una cuenta ficticia. [Arquitectura y guía del consultor](docs/consultor-belo.md)
+App en React Native con Expo para conectar una cuenta de belo a su MCP. El **Consultor** reúne recepción cripto, movimientos, pagos y conversiones, proyectos, reintegros, remesas, perfiles, planificación entre cobros y metas. Podés entrar con permisos de consulta, habilitar operaciones cuando las necesites o probar con una cuenta ficticia. **[Guía de uso con todos los flujos](docs/guia-de-uso.md)** · [Arquitectura técnica](docs/consultor-belo.md)
 
 ## Probar en el navegador
 
@@ -9,7 +9,7 @@ npm ci
 npm run web
 ```
 
-Abrí la dirección local que muestra Expo y elegí **Consultor**. También podés usar el parámetro `?vista=consultor`. El login vuelve a esa misma pestaña y la sesión dura hasta su vencimiento o hasta que recargues o cierres la página. Metro reenvía las llamadas de belo desde el servidor local. [Expo para web](https://docs.expo.dev/workflow/web/)
+Abrí la dirección local que muestra Expo y elegí la pestaña **Consultor**. También podés usar el parámetro `?vista=consultor`. El login vuelve al consultor y la sesión dura hasta su vencimiento o hasta que recargues o cierres la página. Metro reenvía las llamadas de belo desde el servidor local. [Expo para web](https://docs.expo.dev/workflow/web/)
 
 ## Reglas y registro
 
@@ -30,7 +30,7 @@ npm run android
 
 Para iOS, usá `npm run ios`. Después de instalar la compilación de desarrollo, `npm start` vuelve a levantar Metro. El login necesita una compilación de Praxis con su módulo nativo y su esquema de retorno. [Compilaciones de desarrollo y OAuth en Expo](https://docs.expo.dev/guides/authentication/)
 
-1. Tocá **Continuar con belo**. Entrá en el sitio oficial de belo con Google o con el código de correo de tu cuenta verificada y habilitada.
+1. Abrí la pestaña **Conexión** y tocá **Continuar con belo**. Entrá en el sitio oficial de belo con Google o con el código de correo de tu cuenta verificada y habilitada.
 2. Revisá los permisos y autorizá Praxis. Cuando aparezca el botón **Abrir Praxis** en el navegador, podés usarlo si la app no se abrió sola.
 3. En Praxis, abrí **Ver catálogo** para consultar las herramientas habilitadas. **Desconectar cuenta** borra el acceso guardado en el dispositivo. El acceso emitido por belo vence según su vigencia.
 
