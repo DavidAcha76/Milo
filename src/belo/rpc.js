@@ -17,7 +17,7 @@ async function streamPacket(body, id) {
         buffer = buffer.slice(boundary.index + boundary[0].length);
         const data = event.split(/\r?\n/).filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n');
         if (!data) continue;
-        const packet = JSON.parse(data);
+        const packet = await readJson(() => JSON.parse(data));
         if (packet.id === id) return packet;
       }
       if (buffer.length > 2_000_000) break;
@@ -28,6 +28,17 @@ async function streamPacket(body, id) {
   }
   throw new Error('belo cerró la consulta antes de responder.');
 }
+
+async function readJson(parse) {
+  try {
+    return await parse();
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new Error('belo devolvió una respuesta que Praxis no pudo leer.');
+    throw error;
+  }
+}
+
+class SessionEnded extends Error {}
 
 function decodeTool(result) {
   let data = result?.structuredContent;
@@ -70,6 +81,11 @@ export function createMcpClient(session) {
         method: 'POST', headers, redirect: 'error', signal: controller.signal,
         body: JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params }),
       });
+      // MCP Streamable HTTP: 404 on a request carrying Mcp-Session-Id means the server ended that session.
+      if (response.status === 404 && headers['Mcp-Session-Id']) {
+        version = mcpSession = initializing = undefined;
+        throw new SessionEnded();
+      }
       if (response.status === 401) throw new Error('La sesión de belo venció. Volvé a conectar.');
       if (response.status === 403) throw new Error('Revisá los permisos de tu conexión con belo.');
       if (response.status === 429) throw new Error('belo recibió demasiadas consultas. Volvé a intentar en un minuto.');
@@ -77,11 +93,17 @@ export function createMcpClient(session) {
       if (method === 'initialize') mcpSession = response.headers.get('Mcp-Session-Id');
       if (notification) return;
       const packet = response.headers.get('Content-Type')?.includes('text/event-stream') && response.body
-        ? await streamPacket(response.body, requestId) : await response.json();
+        ? await streamPacket(response.body, requestId) : await readJson(() => response.json());
       if (packet?.id !== requestId || packet.jsonrpc !== '2.0' || !packet.result || packet.error) {
         throw new Error('belo no pudo completar la consulta.');
       }
       return packet.result;
+    } catch (error) {
+      // close() aborts on purpose and stays silent; any other abort is our own timeout.
+      if (error?.name === 'AbortError' && !closed) {
+        throw new Error('belo tardó demasiado en responder. Consultá el estado de la operación antes de reintentar.');
+      }
+      throw error;
     } finally {
       requests.delete(controller);
       clearTimeout(timer);
@@ -110,9 +132,18 @@ export function createMcpClient(session) {
     async call(name, args = {}) {
       const fullName = 'belo_' + name;
       if (!BELO_TOOLS.has(fullName)) throw new Error('Herramienta fuera del catálogo de belo.');
-      initializing ??= initialize().catch((error) => { initializing = undefined; throw error; });
-      await initializing;
-      return decodeTool(await send('tools/call', { name: fullName, arguments: args }));
+      // One retry on a fresh session: belo rejected the request unprocessed, and confirms are idempotent per quote.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          initializing ??= initialize().catch((error) => { initializing = undefined; throw error; });
+          await initializing;
+          return decodeTool(await send('tools/call', { name: fullName, arguments: args }));
+        } catch (error) {
+          if (!(error instanceof SessionEnded) || attempt) {
+            throw error instanceof SessionEnded ? new Error('belo cerró la sesión de la consulta. Volvé a intentar.') : error;
+          }
+        }
+      }
     },
   };
 }
