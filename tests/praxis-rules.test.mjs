@@ -473,3 +473,11 @@ test('estado desconocido no rompe', () => {
   assert.deepEqual(states(steps), ['pending', 'pending', 'pending', 'pending', 'pending']);
   assert.equal(stepsHeadline(steps), 'Sin recorrido registrado');
 });
+
+test('los pasos no prometen más de lo que Praxis comprueba', () => {
+  const step = (id) => SAFETY_STEPS.find((item) => item.id === id);
+  assert.doesNotMatch(step('quote').guarantee, /comisiones|destinatario/);
+  assert.match(step('quote').guarantee, /débita|debita/);
+  assert.match(step('result').guarantee, /cuando la confirma/);
+  assert.match(step('result').guarantee, /llega a tus reglas/);
+});

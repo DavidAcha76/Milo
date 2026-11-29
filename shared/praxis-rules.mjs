@@ -305,7 +305,7 @@ export const SAFETY_STEPS = Object.freeze([
     id: 'quote',
     title: 'Cotización de belo',
     guarantee:
-      'Cada operación parte de una cotización que calcula belo, con destinatario, débitos, comisiones y vencimiento.',
+      'Cada operación parte de una cotización vigente de belo. Praxis comprueba qué saldos debita y cuándo vence antes de pedir tu aprobación.',
     stops: 'Frena cotizaciones vencidas o que Praxis no preparó, y un segundo pedido sobre la misma cotización.',
   },
   {
@@ -325,8 +325,8 @@ export const SAFETY_STEPS = Object.freeze([
     id: 'result',
     title: 'Resultado',
     guarantee:
-      'belo informa cómo terminó y Praxis lee tu saldo real. Todo queda en el registro de decisiones, también lo bloqueado.',
-    stops: 'Frena que una operación desaparezca sin explicación.',
+      'belo informa cómo terminó y, cuando la confirma, Praxis lee tu saldo real. Toda operación que llega a tus reglas queda en el registro de decisiones, también la bloqueada.',
+    stops: 'Frena que una operación revisada por tus reglas desaparezca sin explicación.',
   },
 ]);
 

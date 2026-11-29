@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { C, T, card } from '../ui';
 import { SAFETY_STEPS, decisionSteps, stepsHeadline } from '../../shared/praxis-rules.mjs';
 
@@ -22,7 +22,8 @@ export function StepStrip({ entry, desktop = false }) {
     ...steps.map((step, index) => 'Paso ' + (index + 1) + ', ' + step.title + ': ' + stateNames[step.state]),
   ].join('. ');
   return (
-    <View accessible accessibilityLabel={label} style={styles.strip}>
+    // react-native-web ignores `accessible`; the img role makes screen readers read the label instead of loose numbers.
+    <View accessible role={Platform.OS === 'web' ? 'img' : undefined} accessibilityLabel={label} style={styles.strip}>
       <View style={styles.track}>
         {steps.map((step, index) => (
           <View key={step.id} style={styles.step}>
@@ -60,7 +61,8 @@ export function SafetyGuide({ desktop = false }) {
           Cómo te protege Praxis
         </T>
         <T size={14} color={C.muted}>
-          Toda operación pasa por estos cinco pasos. En el registro de decisiones ves en cuál se detuvo cada una.
+          Toda operación pasa por estos cinco pasos. Las que llegan a tus reglas quedan en el registro de decisiones,
+          con el paso en que se detuvieron.
         </T>
       </View>
       <View>
