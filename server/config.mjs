@@ -24,6 +24,9 @@ export function loadConfig(env = process.env) {
   const secret = env.SESSION_SECRET || (production ? '' : randomBytes(32).toString('base64'));
   if (Buffer.byteLength(secret) < 32) throw new Error('SESSION_SECRET debe tener al menos 32 caracteres');
 
+  const llmDailyLimit = Number(env.MILO_LLM_DAILY_LIMIT || 2000);
+  if (!Number.isInteger(llmDailyLimit) || llmDailyLimit <= 0) throw new Error('MILO_LLM_DAILY_LIMIT inválido');
+
   const databaseUrl = env.DATABASE_URL || (production ? '' : 'memory://');
   if (!databaseUrl) throw new Error('DATABASE_URL es obligatoria en producción');
 
@@ -46,5 +49,8 @@ export function loadConfig(env = process.env) {
     beloResource: 'https://b2b.belo.app',
     beloIssuer: 'https://bifrost.belo.app',
     mcpUrl: 'https://b2b.belo.app/mcp',
+    anthropicKey: env.ANTHROPIC_API_KEY || '',
+    llmModel: env.MILO_LLM_MODEL || 'claude-haiku-5-5',
+    llmDailyLimit,
   };
 }

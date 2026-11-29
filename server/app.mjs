@@ -6,10 +6,12 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { BELO_TOOLS } from '../shared/belo-actions.mjs';
 import { rows } from '../shared/belo-consultor.mjs';
+import { readConsultorInput } from '../shared/consultor-llm.mjs';
 import { BeloSessionExpired, createMcpCore } from '../shared/belo-mcp.mjs';
 import { guardClient } from '../shared/praxis-guard.mjs';
 import { AccountUnknownError, ConflictError, createAccounts } from './accounts.mjs';
 import { LoginError, createBeloOAuth } from './belo-oauth.mjs';
+import { createConsultor } from './consultor.mjs';
 import { createSecrets, randomToken } from './secrets.mjs';
 import { createSessions } from './sessions.mjs';
 
@@ -52,8 +54,8 @@ const balanceError = 'belo devolvió saldos que Milo no pudo leer. Volvé a cons
 
 const isPlainObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 
-/** @param {{ config: ReturnType<typeof import("./config.mjs").loadConfig>, db: any, fetch?: typeof globalThis.fetch, log?: (level: string, message: string, fields?: object) => void }} options */
-export function createApp({ config, db, fetch = globalThis.fetch, log = () => {} }) {
+/** @param {{ config: ReturnType<typeof import("./config.mjs").loadConfig>, db: any, fetch?: typeof globalThis.fetch, anthropicFetch?: typeof globalThis.fetch, log?: (level: string, message: string, fields?: object) => void }} options */
+export function createApp({ config, db, fetch = globalThis.fetch, anthropicFetch = fetch, log = () => {} }) {
   const secrets = createSecrets(config.secret);
   const oauth = createBeloOAuth({ config, db, secrets, fetch });
   const sessions = createSessions({ db, secrets, oauth });
@@ -61,6 +63,8 @@ export function createApp({ config, db, fetch = globalThis.fetch, log = () => {}
   const runtimes = new Map();
   const authLimit = rateLimiter(30, 10 * 60 * 1000);
   const apiLimit = rateLimiter(300, 60 * 1000);
+  const consultorLimit = rateLimiter(20, 60 * 1000);
+  const consultor = createConsultor({ config, fetch: anthropicFetch });
   const sessionCookie = config.secure ? '__Host-praxis_session' : 'praxis_session';
   const loginCookie = config.secure ? '__Secure-praxis_login' : 'praxis_login';
   /** @type {Hono<{ Variables: { session: any } }>} */
@@ -214,6 +218,7 @@ export function createApp({ config, db, fetch = globalThis.fetch, log = () => {}
   });
 
   app.use('/api/settings', bodyLimit({ maxSize: 600 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) }));
+  app.use('/api/consultor', bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) }));
   app.use('/api/belo/*', bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) }));
   app.use('/auth/*', bodyLimit({ maxSize: 8 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) }));
 
@@ -326,6 +331,32 @@ export function createApp({ config, db, fetch = globalThis.fetch, log = () => {}
       return c.json({ forgotten: true });
     } catch (error) {
       return failure(c, error);
+    }
+  });
+
+  app.get('/api/consultor', (c) => c.json({ available: consultor.available() }));
+
+  app.post('/api/consultor', async (c) => {
+    const id = getCookie(c, sessionCookie);
+    if (!consultorLimit(id ? 's:' + id.slice(0, 16) : 'ip:' + clientAddress(c))) {
+      return c.json({ error: 'rate_limited', message: 'Demasiadas consultas. Esperá un minuto.' }, 429);
+    }
+    const input = readConsultorInput(await readJson(c));
+    if (!input) {
+      return c.json({ error: 'invalid_question', message: 'Escribí una consulta de hasta 500 caracteres.' }, 400);
+    }
+    if (!consultor.available()) {
+      return c.json({ error: 'llm_unavailable', message: 'El consultor responde sin el modelo por ahora.' }, 503);
+    }
+    try {
+      return c.json(await consultor.ask(input));
+    } catch (error) {
+      const failed = /** @type {{ code?: string, name?: string, status?: number }} */ (error);
+      log('warn', 'consultor failed', {
+        code: failed?.code ?? failed?.name ?? 'error',
+        status: failed?.status ?? null,
+      });
+      return c.json({ error: 'llm_failed', message: 'El modelo no pudo responder.' }, 502);
     }
   });
 

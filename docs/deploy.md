@@ -19,6 +19,9 @@ En otro proveedor, construí la imagen con el `Dockerfile` y definí estas varia
 | `PUBLIC_URL` | Dirección pública con `https://`, sin barra final |
 | `TRUST_PROXY` | `1` si hay un proxy delante (Render, Fly, Railway), para limitar pedidos por la IP real |
 | `OAUTH_REDIRECT_URI` | Opcional. Solo si belo autoriza tu dominio (ver abajo) |
+| `ANTHROPIC_API_KEY` | Opcional. Con clave, el consultor interpreta las preguntas y responde sobre Reglas y Registro con Claude. Sin clave usa palabras clave, como antes |
+| `MILO_LLM_MODEL` | Opcional. Modelo de Claude del consultor. Por defecto `claude-haiku-5-5` |
+| `MILO_LLM_DAILY_LIMIT` | Opcional. Máximo de preguntas al modelo por día (UTC) entre todas las personas. Por defecto 2000. Al llegar al tope el consultor vuelve a las palabras clave hasta el día siguiente |
 
 El servidor aplica las migraciones al arrancar y expone `GET /healthz` para el chequeo de salud. Está pensado para **una sola instancia**: las cotizaciones recién pedidas se recuerdan en memoria, así que con varias instancias una confirmación podría pedir que se vuelva a cotizar.
 
@@ -52,6 +55,7 @@ El navegador no guarda datos financieros. Solo la demo usa `localStorage`, con d
 - **Catálogo y permisos.** El servidor solo reenvía herramientas del catálogo de belo y rechaza confirmaciones si la sesión no tiene permiso para operar.
 - **Encabezados.** CSP sin scripts externos ni en línea, `frame-ancestors 'none'`, HSTS, `Referrer-Policy: no-referrer`, y `Cache-Control: no-store` en la API.
 - **Límites de uso.** 300 pedidos por minuto por sesión y 30 intentos de login cada 10 minutos por IP. Hay tope de tamaño en cada cuerpo de pedido.
+- **Consultor con Claude.** `POST /api/consultor` envía a Anthropic la pregunta, las reglas, lo usado y lo que queda del presupuesto del mes, y hasta 30 decisiones del registro (sin propósito ni comprobaciones internas). No envía saldos, movimientos ni el token de belo. La ruta funciona sin sesión para la demo, con 20 preguntas por minuto por sesión o IP y el tope diario de `MILO_LLM_DAILY_LIMIT`. La salida del modelo se valida en el servidor: herramienta del catálogo, citas que existan y cifras que estén en los datos enviados.
 - **Logs.** Los logs van en JSON y no incluyen tokens, cookies ni direcciones de retorno con código.
 
 ## Verificación local

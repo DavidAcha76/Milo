@@ -133,11 +133,12 @@ async function setup(options = {}) {
     SESSION_SECRET: 'x'.repeat(40),
     DATABASE_URL: 'memory://',
     STATIC_DIR: staticDir,
+    ...options.env,
   });
   const db = await openDatabase(await testDatabaseUrl());
   databases.push(db);
   const belo = fakeBelo(options);
-  const { app } = createApp({ config, db, fetch: belo.fetch });
+  const { app } = createApp({ config, db, fetch: belo.fetch, anthropicFetch: options.anthropicFetch });
   const jar = new Map();
   async function request(pathname, { method = 'GET', body, origin = ORIGIN, cookies = jar } = {}) {
     const headers = { Cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; ') };
@@ -332,4 +333,107 @@ test('olvidar los datos borra las preferencias de la cuenta', async () => {
   const fresh = await (await request('/api/settings')).json();
   assert.equal(fresh.version, 0);
   assert.deepEqual(fresh.data.goals, []);
+});
+
+function fakeClaude({ reply, stop = 'end_turn' } = {}) {
+  const requests = [];
+  const fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.origin !== 'https://api.anthropic.com' || url.pathname !== '/v1/messages') {
+      throw new Error('Unexpected request ' + url.href);
+    }
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    const message = {
+      id: 'msg_' + requests.length,
+      type: 'message',
+      role: 'assistant',
+      model: body.model,
+      content: [{ type: 'text', text: JSON.stringify(reply) }],
+      stop_reason: stop,
+      stop_sequence: null,
+      usage: { input_tokens: 900, output_tokens: 40 },
+    };
+    return new Response(JSON.stringify(message), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  return { fetch, requests };
+}
+
+const payReply = {
+  action: 'pay',
+  amount: '20',
+  currency: 'USDC',
+  period: null,
+  person: 'Ana',
+  answer: null,
+  cites: [],
+};
+const ask = (question) => ({ method: 'POST', body: { question }, cookies: new Map() });
+
+test('el consultor sin clave no está disponible', async () => {
+  const { request } = await setup();
+  assert.deepEqual(await (await request('/api/consultor')).json(), { available: false });
+  const response = await request('/api/consultor', ask('Quiero pagarle 20 USDC a Ana'));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, 'llm_unavailable');
+});
+
+test('el consultor interpreta sin sesión', async () => {
+  const claude = fakeClaude({ reply: payReply });
+  const { request } = await setup({ env: { ANTHROPIC_API_KEY: 'test-key' }, anthropicFetch: claude.fetch });
+  assert.deepEqual(await (await request('/api/consultor')).json(), { available: true });
+  const response = await request('/api/consultor', ask('Quiero pagarle 20 USDC a Ana'));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.action, 'pay');
+  assert.equal(body.filter.amount, '20');
+  const sent = claude.requests[0];
+  assert.equal(sent.model, 'claude-haiku-5-5');
+  assert.equal(sent.output_config.format.type, 'json_schema');
+  assert.equal(sent.output_config.effort, 'low');
+});
+
+test('un rechazo del modelo da 502', async () => {
+  const claude = fakeClaude({ reply: payReply, stop: 'refusal' });
+  const { request } = await setup({ env: { ANTHROPIC_API_KEY: 'test-key' }, anthropicFetch: claude.fetch });
+  const response = await request('/api/consultor', ask('Quiero pagar'));
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).error, 'llm_failed');
+});
+
+test('una pregunta inválida da 400', async () => {
+  const claude = fakeClaude({ reply: payReply });
+  const { request } = await setup({ env: { ANTHROPIC_API_KEY: 'test-key' }, anthropicFetch: claude.fetch });
+  assert.equal((await request('/api/consultor', ask('   '))).status, 400);
+  assert.equal((await request('/api/consultor', ask('a'.repeat(501)))).status, 400);
+  assert.equal(claude.requests.length, 0);
+});
+
+test('el tope diario corta el consultor', async () => {
+  const claude = fakeClaude({ reply: payReply });
+  const { request } = await setup({
+    env: { ANTHROPIC_API_KEY: 'test-key', MILO_LLM_DAILY_LIMIT: '2' },
+    anthropicFetch: claude.fetch,
+  });
+  assert.equal((await request('/api/consultor', ask('pagar 1'))).status, 200);
+  assert.equal((await request('/api/consultor', ask('pagar 2'))).status, 200);
+  assert.equal((await request('/api/consultor', ask('pagar 3'))).status, 503);
+  assert.deepEqual(await (await request('/api/consultor')).json(), { available: false });
+  assert.equal(claude.requests.length, 2);
+});
+
+test('el consultor limita la frecuencia', async () => {
+  const claude = fakeClaude({ reply: payReply });
+  const { request } = await setup({ env: { ANTHROPIC_API_KEY: 'test-key' }, anthropicFetch: claude.fetch });
+  const statuses = [];
+  for (let i = 0; i < 21; i++) statuses.push((await request('/api/consultor', ask('pagar ' + i))).status);
+  assert.deepEqual(statuses.slice(0, 20), Array(20).fill(200));
+  assert.equal(statuses[20], 429);
+});
+
+test('la configuración rechaza un tope diario inválido', () => {
+  const base = { PUBLIC_URL: ORIGIN, SESSION_SECRET: 'x'.repeat(40) };
+  assert.throws(() => loadConfig({ ...base, MILO_LLM_DAILY_LIMIT: '0' }), /MILO_LLM_DAILY_LIMIT/);
+  assert.equal(loadConfig(base).llmDailyLimit, 2000);
+  assert.equal(loadConfig(base).llmModel, 'claude-haiku-5-5');
 });
