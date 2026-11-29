@@ -1,5 +1,5 @@
 import { quoteFrom, rows, unwrap } from './belo-consultor.mjs';
-import { checkOperation, decisionEntry, monthSpent, recordDecision, updateDecision } from './praxis-rules.mjs';
+import { checkOperation, decisionEntry, decisionStatus, monthSpent, recordDecision, settleBalances, updateDecision } from './praxis-rules.mjs';
 
 const previews = { preview_transfer:'transfer', preview_pix_payout:'pix', preview_swap:'swap' };
 const confirms = { confirm_transfer:'transfer', confirm_pix_payout:'pix', confirm_swap:'swap' };
@@ -22,9 +22,25 @@ export function guardClient(client, store) {
     return checkOperation({ rules, kind:quote.kind, debits:quote.debits, balances,
       spent:monthSpent(decisions), reserved:reservedFor.get(quote.id) ?? {} });
   }
-  const follow = (id, result) => {
+  const settling = new Set();
+  async function settle(id) {
+    if (settling.has(id)) return;
+    settling.add(id);
+    try {
+      const { decisions } = await store.read();
+      const entry = decisions.find((item) => item.id === id);
+      if (!entry || entry.status !== 'success' || entry.leftSettled) return;
+      const balances = rows(await client.call('get_balances'), ['balances','currencies','items']);
+      await store.write((list) => settleBalances(list, id, balances));
+    } catch {
+      // The entry keeps saying "Saldo estimado" and the next status check reads the balance again.
+    } finally { settling.delete(id); }
+  }
+  const follow = async (id, result) => {
     const status = unwrap(result)?.status;
-    return status ? store.write((list) => updateDecision(list, id, status)) : undefined;
+    if (!status) return;
+    await store.write((list) => updateDecision(list, id, status));
+    if (decisionStatus(status) === 'success') await settle(id);
   };
 
   async function verify(id, kind) {

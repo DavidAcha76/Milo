@@ -12,8 +12,8 @@ function setup(limits = {}, { balancesFail = false } = {}) {
     async call(name, args = {}) {
       calls.push([name, args]);
       if (name === 'get_balances') {
-        if (balancesFail) throw new Error('sin conexión');
-        return { data:[{ currency:'USDC', balance:'500' }] };
+        if (balancesFail || state.balancesFail) throw new Error('sin conexión');
+        return { data:[{ currency:'USDC', balance:state.balance ?? '500' }] };
       }
       if (name === 'preview_pix_payout') return { data:{ id:'q' + (++next), brlAmount:'648', recipientName:'Ana',
         expiresAt:new Date(Date.now() + 600_000).toISOString(), debits:[{ currency:'USDC', amount:args.amount }] } };
@@ -126,4 +126,34 @@ test('verify comprueba sin pedir aprobación', async () => {
   await assert.rejects(client.verify('q2'), { name:'PraxisBlocked' });
   assert.equal(confirms(), 0);
   assert.equal(state.decisions[0].status, 'blocked');
+});
+
+test('al liquidarse vuelve a leer el saldo real una sola vez', async () => {
+  const { client, state, calls } = setup({ USDC:{ keep:'100' } });
+  await preview(client, '10');
+  await client.call('confirm_pix_payout', { transactionId:'q1' });
+  assert.deepEqual(state.decisions[0].left, [{ currency:'USDC', amount:'490' }]);
+  assert.equal(state.decisions[0].leftSettled, undefined);
+  state.balance = '487.5';
+  await client.call('get_transaction', { transactionId:'q1' });
+  assert.deepEqual(state.decisions[0].left, [{ currency:'USDC', amount:'487.5' }]);
+  assert.equal(state.decisions[0].leftSettled, true);
+  const reads = calls.filter(([name]) => name === 'get_balances').length;
+  await client.call('get_transaction', { transactionId:'q1' });
+  assert.equal(calls.filter(([name]) => name === 'get_balances').length, reads);
+});
+
+test('si el saldo no se puede releer queda el estimado y reintenta', async () => {
+  const { client, state } = setup();
+  await preview(client, '10');
+  await client.call('confirm_pix_payout', { transactionId:'q1' });
+  state.balancesFail = true;
+  const result = await client.call('get_transaction', { transactionId:'q1' });
+  assert.equal(result.data.status, 'success');
+  assert.equal(state.decisions[0].status, 'success');
+  assert.equal(state.decisions[0].leftSettled, undefined);
+  state.balancesFail = false;
+  state.balance = '480';
+  await client.call('get_transaction', { transactionId:'q1' });
+  assert.deepEqual(state.decisions[0].left, [{ currency:'USDC', amount:'480' }]);
 });

@@ -138,6 +138,16 @@ export function updateDecision(list, id, beloStatus) {
   return list.map((item, i) => i === index ? { ...item, status } : item);
 }
 
+// Once belo settles, the balance is read again so the explanation shows what is really left instead of the estimate.
+export function settleBalances(list, id, balances) {
+  if (!list.some((item) => item.id === id)) return list;
+  return list.map((item) => item.id !== id ? item : { ...item, leftSettled:true,
+    left:[...new Set(item.debits.map((debit) => debit.currency))].flatMap((currency) => {
+      const balance = balanceOf(balances, currency);
+      return balance == null ? [] : [{ currency, amount:fromMinor(balance) }];
+    }) });
+}
+
 export function decisionsFrom(value) {
   if (!Array.isArray(value)) return [];
   return value.filter((item) => item && typeof item.id === 'string' && item.id && STATUSES.has(item.status) &&
@@ -183,5 +193,5 @@ export function describeDecision(entry, money = plainMoney) {
   return [entry.status === 'success' ? 'belo completó ' + what + '.' : 'Solicitaste aprobación en belo para ' + what + '.',
     entry.purpose ? 'Motivo: ' + entry.purpose + '.' : '',
     entry.status === 'success' && !Array.isArray(entry.allowedBy) ? '' : rulesExplained(entry),
-    left ? 'Saldo estimado después: ' + left + '.' : ''].filter(Boolean).join(' ');
+    left ? (entry.leftSettled ? 'Saldo después: ' : 'Saldo estimado después: ') + left + '.' : ''].filter(Boolean).join(' ');
 }

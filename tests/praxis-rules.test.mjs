@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkOperation, decisionEntry, decisionsFrom, decisionStatus, describeDecision, monthSpent, recordDecision, rulesFrom, updateDecision } from '../shared/praxis-rules.mjs';
+import { checkOperation, decisionEntry, decisionsFrom, decisionStatus, describeDecision, monthSpent, recordDecision, rulesFrom, settleBalances, updateDecision } from '../shared/praxis-rules.mjs';
 
 const usdc = (amount) => [{ currency:'USDC', amount }];
 const withLimits = (limits, operations) => rulesFrom({ limits, operations });
@@ -220,4 +220,14 @@ test('describeDecision explica pago, motivo, reglas y saldo', () => {
     { checked:['operation'], reasons:[] }, 'success');
   assert.equal(describeDecision(swap), 'belo completó la conversión de 1000 ARGt a 1.2 USDT.');
   assert.equal(describeDecision({ ...decisionEntry(quote, verdict, 'failed') }), 'belo rechazó o no completó el Pix a Ana por 130 BRL (se debitan 26 USDC).');
+});
+
+test('settleBalances guarda el saldo real y la frase deja de ser estimada', () => {
+  const verdict = checkOperation({ rules:rulesFrom(), kind:'pix', debits:usdc('26'), balances:[{ currency:'USDC', balance:'500' }] });
+  const list = [decisionEntry({ ...pixQuote('26'), amount:'130' }, verdict, 'success')];
+  assert.match(describeDecision(list[0]), /Saldo estimado después: 474 USDC\.$/);
+  const settled = settleBalances(list, 'q1', [{ currency:'USDC', balance:'471.25' }, { currency:'ARS', balance:'9' }]);
+  assert.deepEqual(settled[0].left, [{ currency:'USDC', amount:'471.25' }]);
+  assert.match(describeDecision(settled[0]), /Saldo después: 471.25 USDC\.$/);
+  assert.equal(settleBalances(list, 'otro', []), list);
 });
