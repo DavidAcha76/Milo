@@ -1,5 +1,6 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -102,6 +103,27 @@ function fakeBelo({
   return { fetch, state };
 }
 
+const databases = [];
+after(() => Promise.all(databases.map((db) => db.close())));
+
+// TEST_DATABASE_URL points at a real Postgres; each setup gets its own fresh database there.
+async function testDatabaseUrl() {
+  const base = process.env.TEST_DATABASE_URL;
+  if (!base) return 'memory://';
+  const { default: pg } = await import('pg');
+  const name = 'praxis_test_' + randomBytes(6).toString('hex');
+  const admin = new pg.Client({ connectionString: base });
+  await admin.connect();
+  try {
+    await admin.query(`create database ${name}`);
+  } finally {
+    await admin.end();
+  }
+  const url = new URL(base);
+  url.pathname = '/' + name;
+  return url.href;
+}
+
 async function setup(options = {}) {
   const staticDir = await mkdtemp(path.join(tmpdir(), 'praxis-'));
   await writeFile(path.join(staticDir, 'index.html'), '<!doctype html><title>Praxis</title>');
@@ -112,7 +134,8 @@ async function setup(options = {}) {
     DATABASE_URL: 'memory://',
     STATIC_DIR: staticDir,
   });
-  const db = await openDatabase('memory://');
+  const db = await openDatabase(await testDatabaseUrl());
+  databases.push(db);
   const belo = fakeBelo(options);
   const { app } = createApp({ config, db, fetch: belo.fetch });
   const jar = new Map();
