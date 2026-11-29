@@ -1,16 +1,16 @@
 # Propuesta: un modelo de lenguaje en las explicaciones de Praxis
 
-**Estado:** propuesta abierta, pendiente de decisión del equipo (28 de noviembre de 2026).
+**Estado al 29 de noviembre de 2026.** Se implementó en la web la opción B y la interpretación de preguntas con Claude. Este documento conserva la propuesta original y la decisión del equipo. [Arquitectura vigente del consultor](consultor-belo.md#interpretación-de-preguntas-y-datos-financieros)
 
 ## Por qué lo planteamos
 
-- RF-03 pide que el agente explique en lenguaje simple qué hizo, por qué y cuánto dinero involucró (`Banca-Agentica/banca-agentica.md`, sección 5).
-- El criterio de innovación (20 %) pregunta si el proyecto «usa la IA con intención» (sección 8).
-- Hoy Praxis no usa ningún modelo de lenguaje: el consultor reconoce la intención por palabras clave (`shared/belo-consultor.mjs:25`) y las explicaciones salen de plantillas fijas.
+- El reto de Banca agéntica de Belo pide que el agente explique en lenguaje simple qué hizo, por qué y cuánto dinero involucró.
+- El criterio de innovación (20 %) pregunta si el proyecto «usa la IA con intención».
+- Al redactar la propuesta, el consultor reconocía la intención por palabras clave y las explicaciones salían de plantillas fijas.
 
 Esta propuesta deja por escrito qué podría hacer un modelo, qué no debería hacer y qué cuesta, para que el equipo decida si entra antes del 1 de diciembre.
 
-## Qué hay hoy
+## Punto de partida de la propuesta
 
 - Cada operación (Pix, transferencia, conversión) queda en el registro con datos estructurados: destino, importe cotizado, débitos por moneda, motivo, reglas que la permitieron o la bloquearon, resultado y saldo después (`shared/praxis-rules.mjs`, funciones `decisionEntry` y `describeDecision`).
 - La frase en lenguaje simple se arma con una plantilla en español y se muestra en «Estado de la operación» y en «Registro».

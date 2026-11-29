@@ -1,6 +1,6 @@
 # Guía de uso de Milo
 
-Milo se conecta a tu cuenta de belo para ayudarte a ver tu plata, cobrar, pagar y organizarte. **Milo nunca mueve dinero por su cuenta.** Prepara cada operación, te muestra cuánto cuesta y te pide que la apruebes en belo. Si no la aprobás, no pasa nada.
+Milo reúne herramientas de belo para cobrar en distintas monedas, pagar, organizarte entre ingresos y seguir tus metas. En cada transferencia, Pix o conversión que preparás, Milo te muestra cuánto cuesta y revisa tus límites. Vos aprobás esas operaciones en belo.
 
 ## Antes de empezar
 
@@ -11,11 +11,13 @@ La app tiene cuatro pestañas. En el teléfono están abajo y en la computadora,
 | **Cuenta** | Ver tu saldo, la actividad semanal por moneda y los últimos movimientos |
 | **Consultor** | Hacer preguntas y usar todas las herramientas |
 | **Conexión** | Conectar o desconectar tu cuenta de belo |
-| **Guía** | Consultar cómo funciona cada tarea y abrirla desde su ficha |
+| **Guía** | Abrir los recorridos de depósitos, movimientos, transferencias, conversiones y Pix, y ver cómo te protege Milo |
 
 ### Probar sin cuenta
 
 En **Cuenta**, tocá **Probar la demo**. En esa misma pestaña vas a ver una cuenta inventada con 1.000 USDC y sus últimos movimientos. Tocá un movimiento para ver el comprobante. También podés ver las alcancías desde **Cuenta** o abrir sus metas desde **Consultor**, donde un cartel violeta identifica la demo. Para terminar la prueba, tocá **Salir de la demo** en Cuenta o **Salir** en Consultor.
+
+Para ver cómo funcionan las reglas, podés cotizar una transferencia que excede un límite, ajustar el importe y completar la aprobación simulada. El Registro muestra los dos resultados. [Demo de punta a punta](../README.md#demo-de-punta-a-punta)
 
 ### Conectar tu cuenta de belo
 
@@ -25,13 +27,13 @@ En **Cuenta**, tocá **Probar la demo**. En esa misma pestaña vas a ver una cue
 
 Si abrís una tarea desde **Guía** antes de conectar, podés elegir **Conectar mi cuenta de belo** o **Probar con datos de ejemplo**. Al terminar, Milo abre la tarea que elegiste.
 
-**En la versión web publicada** hay un paso más, porque belo todavía no reconoce la dirección de Milo:
+Si abrís una **versión web publicada sin un dominio autorizado por belo**, completá el retorno a Milo de esta forma.
 
 1. belo se abre en otra pestaña. Cuando terminás de entrar, esa pestaña muestra un error del tipo "no se puede acceder a este sitio". Es lo esperado.
 2. Copiá la dirección completa de esa pestaña. Empieza con `http://127.0.0.1`.
 3. Volvé a Milo, pegala en **Último paso** y tocá **Completar conexión**.
 
-Esa dirección solo sirve en tu navegador, una sola vez y durante 15 minutos. La sesión queda abierta hasta 30 días, o hasta que toques **Desconectar cuenta**.
+Esa dirección solo sirve en el navegador que inició la conexión, una sola vez y durante 15 minutos. La sesión puede durar hasta 30 días si belo permite renovar el acceso. Podés cerrarla desde **Desconectar cuenta**.
 
 ## Cómo funciona un pago
 
@@ -40,8 +42,8 @@ Pagar, convertir monedas y repetir un pago siguen siempre los mismos pasos:
 1. **Completás los datos.** Indicás a quién le pagás, en qué moneda y cuánto.
 2. **Pedís una cotización.** belo informa cuánto se descuenta de tu saldo, la comisión, el tipo de cambio si corresponde y hasta cuándo vale ese precio.
 3. **Milo revisa tus reglas.** Si el pago supera un límite que pusiste, Milo lo frena, te explica por qué y te dice cuánto podrías pagar. Ver [Reglas](#reglas).
-4. **Aprobás en belo.** Milo pide la aprobación y vos la das en la app de belo o en el enlace que te muestra.
-5. **Seguís el resultado.** Debajo del formulario aparece **Estado de la operación**: en proceso, completada, rechazada o vencida. Cuando termina, muestra cuánto te quedó de saldo.
+4. **Aprobás en belo.** Milo pide la aprobación y vos la das en la app de belo o en el enlace que te muestra. Si estás probando con una cuenta ficticia, usá **Confirmar en la demo** y luego **Aprobar en la demo**.
+5. **Seguís el resultado.** Debajo del formulario, **Estado de la operación** te indica si está en proceso, completada, rechazada o vencida. Cuando se liquida, Milo vuelve a consultar el saldo.
 
 Mientras Milo espera una respuesta importante (una cotización o una aprobación), arriba aparece **Procesando…** y no podés iniciar otra operación. Las consultas comunes, como ver movimientos o buscar un contacto, cargan por detrás con el aviso **Actualizando…** y podés seguir usando la pantalla.
 
@@ -60,9 +62,9 @@ Probá con una de estas preguntas:
 - Quiero repartir un anticipo de proyecto
 - ¿Qué tengo pendiente?
 
-En la web, el consultor entiende tu pregunta con Claude, el modelo de lenguaje de Anthropic, así que podés escribir como hablás («quiero pagarle 20 USDC a Ana», «mandale plata a Luz»). Debajo de la consulta lo avisa: las preguntas, tus reglas y tu registro se procesan con Claude. Si el modelo no está disponible o tarda, el consultor reconoce la pregunta por las palabras que usás, como en la app del teléfono. No inventa respuestas: cuando da un dato de tu cuenta, lo saca de belo en ese momento y te dice cuándo lo consultó.
+Si la web tiene Claude configurado, podés escribir como hablás («quiero pagarle 20 USDC a Ana», «mandale plata a Luz»). Milo muestra un aviso cuando envía a Anthropic tu pregunta, tus reglas, un resumen del presupuesto, tu moneda preferida y hasta 30 decisiones recientes. En la app del teléfono y cuando el modelo no está disponible, el consultor reconoce la pregunta por las palabras que usás. Los saldos y movimientos se consultan en belo y la respuesta muestra cuándo se hizo la consulta.
 
-También responde preguntas sobre tus **Reglas** y tu **Registro**, por ejemplo «¿por qué se bloqueó el pago a Ana?» o «¿cuánto me queda del presupuesto de USDC?». La respuesta usa solo tus reglas y las decisiones guardadas, y debajo aparece un botón por cada operación en la que se basó, que abre el Registro. Milo descarta cualquier respuesta con una cifra que no esté en esos datos.
+Con Claude disponible, también podés preguntar «¿por qué se bloqueó el pago a Ana?» o «¿cuánto me queda del presupuesto de USDC?». Milo revisa las cifras de la respuesta y, si cita operaciones, muestra botones para abrir el Registro. También podés entrar directamente a **Reglas** y **Registro** desde el catálogo.
 
 ### Qué entiende y qué hace
 
@@ -106,9 +108,9 @@ Para todo lo demás, el consultor te explica en una frase qué podés hacer y te
 - **Persona.** Si la pregunta termina con «de» y un nombre («¿me llegó algo de Ana?»), busca ese nombre.
 - **Moneda preferida.** Si elegiste una en [Preferencias](#preferencias) y no nombrás ninguna, usa esa al buscar cobros y saldos.
 
-### Lo que no hace
+### Cómo lleva una consulta a la práctica
 
-- **No paga por vos.** Aunque escribas «quiero pagar 50 USDC a Ana», solo abre el formulario con esos datos. La cotización y la aprobación las hacés vos.
+- **Pasa la consulta al formulario.** Si escribís «quiero pagar 50 USDC a Ana», el formulario puede abrirse con el importe y la moneda. Confirmá el destino, revisá la cotización y aprobá la operación en el recorrido de pago.
 - **Entiende las negaciones.** «No quiero pagar por Pix» no abre ningún pago.
 - **No da consejos de inversión.** Si preguntás por préstamos, créditos, acciones o servicios de terceros, te dice qué puede hacer con tu cuenta de belo y no te manda a ninguna herramienta.
 - **Muestra solo la última respuesta.** Si hacés dos preguntas seguidas, la respuesta de la primera se descarta.
@@ -160,7 +162,7 @@ Después seguís los pasos de [Cómo funciona un pago](#cómo-funciona-un-pago).
 
 **Cierre de mes.** Compará un mes con el anterior: entradas, salidas, comisiones y gastos por categoría. Podés exportar el detalle para abrirlo en una planilla.
 
-**Registro.** La lista de todas las operaciones que Milo revisó: las que frenó, las que enviaste a aprobar y cómo terminaron. Cada una tiene una explicación en palabras simples, por ejemplo: «Solicitaste aprobación para la transferencia a Ana por 10 USDC. Lo permitieron tus reglas…».
+**Registro.** Las operaciones que llegaron a la revisión de tus reglas quedan guardadas con el importe, el estado y una explicación. Tocá cualquiera de los cinco pasos para ver el detalle de los permisos, la cotización, tus reglas, la aprobación y el resultado. La pestaña **Guía** explica esos mismos pasos en **Cómo te protege Milo**.
 
 ### Ajustes
 
