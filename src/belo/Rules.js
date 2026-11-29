@@ -46,7 +46,7 @@ export function RulesPanel({ rules, decisions, onSave, ready, busy }) {
 export function DecisionLog({ decisions }) {
   return <Panel title="Registro de decisiones" hint="Cada operación que Praxis comprueba queda acá con su explicación.">
     {decisions.length === 0 && <Note>Todavía no hay decisiones registradas.</Note>}
-    {decisions.map((entry) => <View key={entry.id} style={{ gap:3 }}>
+    {decisions.map((entry) => <View key={entry.id} style={{ gap:4 }}>
       <T weight="bold" color={entry.status === 'blocked' ? C.danger : C.ink}>{statusNames[entry.status]}</T>
       <T>{describeDecision(entry)}</T>
       <Note>{new Date(entry.at).toLocaleString('es')}{entry.destination ? ' · ' + entry.destination : ''}</Note>
