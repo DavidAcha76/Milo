@@ -1,5 +1,6 @@
-import { Platform, StyleSheet, View } from 'react-native';
-import { C, T, card } from '../ui';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { C, T, card, focusRing } from '../ui';
 import { SAFETY_STEPS, decisionSteps, stepsHeadline } from '../../shared/praxis-rules.mjs';
 
 const stateNames = { passed: 'pasado', stopped: 'detenido', waiting: 'esperando', pending: 'no alcanzado' };
@@ -14,19 +15,63 @@ function Marker({ number, state }) {
   );
 }
 
+function StepDetail({ number, step, named }) {
+  const shown = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let live = true;
+    const appear = (reduce) => {
+      if (!live) return;
+      if (reduce) return shown.setValue(1);
+      Animated.timing(shown, {
+        toValue: 1,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: Platform.OS !== 'web',
+      }).start();
+    };
+    // If the platform can't say, show the detail without motion rather than leave it hidden.
+    AccessibilityInfo.isReduceMotionEnabled().then(appear, () => appear(true));
+    return () => {
+      live = false;
+    };
+  }, [shown]);
+  const lift = shown.interpolate({ inputRange: [0, 1], outputRange: [4, 0] });
+  return (
+    <Animated.View style={[styles.detail, { opacity: shown, transform: [{ translateY: lift }] }]}>
+      {named ? null : (
+        <T size={14}>
+          <T size={14} weight="medium">
+            Paso {number} · {step.title}
+          </T>
+          <T size={14} color={step.state === 'stopped' ? C.danger : step.state === 'pending' ? C.faint : C.green}>
+            {' · ' + stateNames[step.state]}
+          </T>
+        </T>
+      )}
+      <T size={14} color={C.muted}>
+        {step.detail}
+      </T>
+    </Animated.View>
+  );
+}
+
 export function StepStrip({ entry, desktop = false }) {
   const steps = decisionSteps(entry);
   const headline = stepsHeadline(steps);
-  const label = [
-    headline,
-    ...steps.map((step, index) => 'Paso ' + (index + 1) + ', ' + step.title + ': ' + stateNames[step.state]),
-  ].join('. ');
+  const stuck = steps.findIndex((step) => step.state === 'stopped' || step.state === 'waiting');
+  const [open, setOpen] = useState(stuck < 0 ? null : stuck);
   return (
-    // react-native-web ignores `accessible`; the img role makes screen readers read the label instead of loose numbers.
-    <View accessible role={Platform.OS === 'web' ? 'img' : undefined} accessibilityLabel={label} style={styles.strip}>
+    <View style={styles.strip}>
       <View style={styles.track}>
         {steps.map((step, index) => (
-          <View key={step.id} style={styles.step}>
+          <Pressable
+            key={step.id}
+            accessibilityRole="button"
+            accessibilityLabel={'Paso ' + (index + 1) + ', ' + step.title + ': ' + stateNames[step.state]}
+            aria-expanded={open === index}
+            onPress={() => setOpen(open === index ? null : index)}
+            style={({ pressed, focused }) => [styles.step, focused && focusRing, pressed && styles.pressed]}
+          >
             {index < steps.length - 1 ? (
               <View
                 style={[
@@ -38,17 +83,19 @@ export function StepStrip({ entry, desktop = false }) {
               />
             ) : null}
             <Marker number={index + 1} state={step.state} />
+            <View style={[styles.indicator, open === index && styles.indicatorOn]} />
             {desktop ? (
               <T size={12} color={step.state === 'pending' ? C.faint : C.muted} style={styles.stepTitle}>
                 {step.title}
               </T>
             ) : null}
-          </View>
+          </Pressable>
         ))}
       </View>
       <T size={14} weight="bold">
         {headline}
       </T>
+      {open !== null ? <StepDetail key={open} number={open + 1} step={steps[open]} named={open === stuck} /> : null}
     </View>
   );
 }
@@ -95,7 +142,11 @@ const MARKER = 24;
 const styles = StyleSheet.create({
   strip: { gap: 8, paddingVertical: 4 },
   track: { flexDirection: 'row' },
-  step: { flex: 1, alignItems: 'center', gap: 4 },
+  step: { flex: 1, alignItems: 'center', gap: 4, minHeight: 44, paddingVertical: 2 },
+  pressed: { opacity: 0.75 },
+  indicator: { width: 16, height: 2, backgroundColor: 'transparent' },
+  indicatorOn: { backgroundColor: C.ink },
+  detail: { gap: 4, maxWidth: 640, padding: 12, borderRadius: 12, backgroundColor: C.paper },
   connector: { position: 'absolute', top: MARKER / 2 - 1, left: '50%', right: '-50%', height: 2 },
   marker: {
     width: MARKER,

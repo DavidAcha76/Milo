@@ -117,8 +117,8 @@ export function DecisionLog({ decisions, desktop = false }) {
           <T weight="bold" color={entry.status === 'blocked' ? C.danger : C.ink}>
             {statusNames[entry.status]}
           </T>
-          <StepStrip entry={entry} desktop={desktop} />
-          <T>{describeDecision(entry, moneyText)}</T>
+          <StepStrip key={entry.status} entry={entry} desktop={desktop} />
+          <T>{describeDecision(entry, moneyText, { rules: false })}</T>
           <Note>
             {new Date(entry.at).toLocaleString('es')}
             {entry.destination ? ' · ' + entry.destination : ''}
