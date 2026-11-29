@@ -29,7 +29,7 @@
 
 ---
 
-### Tarea 1: pasos y recorrido de cada decisión
+### Task 1: pasos y recorrido de cada decisión
 
 **Archivos:**
 - Modificar: `shared/praxis-rules.mjs` (agregar después de `describeDecision`, línea 279 en adelante)
@@ -77,7 +77,7 @@ Correspondencia (estado de los pasos 1 a 5, y nota del paso que la lleva; los de
 - [ ] **Paso 4: correr y ver que pasan.** `npm test` → todas pasan, sin fallos nuevos.
 - [ ] **Paso 5: commit.** `git add shared/praxis-rules.mjs tests/praxis-rules.test.mjs` y `git commit -m "feat(rules): map each decision to the five safety steps"`
 
-### Tarea 2: componente de pasos, Guía y registro
+### Task 2: componente de pasos, Guía y registro
 
 **Archivos:**
 - Crear: `src/belo/SafetySteps.js`
@@ -97,7 +97,7 @@ Correspondencia (estado de los pasos 1 a 5, y nota del paso que la lleva; los de
 - [ ] **Paso 5: chequeos.** `npm run typecheck && npm run lint && npm run format:check && npm test` → todo en 0.
 - [ ] **Paso 6: commit.** `git add src/belo/SafetySteps.js src/belo/Rules.js src/BeloWorkspace.js src/GuidePage.tsx` y `git commit -m "feat(ui): show the safety steps in the guide and on each logged decision"`
 
-### Tarea 3: verificación en la app y pasada visual
+### Task 3: verificación en la app y pasada visual
 
 **Archivos:** los de la tarea 2, solo si la verificación encuentra algo.
 
