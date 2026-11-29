@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 
-// rpc.js imports Expo-only modules; swap them for stubs so the real client runs under node --test.
 const stubs = {
   'expo/fetch': 'export const fetch = (...args) => globalThis.rpcFetch(...args);',
   './connection': "export const MCP_URL = 'https://mcp.test/mcp';",
@@ -23,7 +22,6 @@ const json = (body, headers = {}) => new Response(JSON.stringify(body), {
   status: 200, headers: { 'Content-Type': 'application/json', ...headers },
 });
 
-// Fake belo MCP server: hands out a new session id on each initialize and answers tools/call through `tool`.
 function fakeServer(tool) {
   const requests = [];
   let sessions = 0;
@@ -42,7 +40,6 @@ function fakeServer(tool) {
 }
 
 test('el cliente abre una sesión MCP nueva cuando belo da por terminada la anterior', async () => {
-  // Each MCP session serves one tools/call and then expires, as belo does after its session TTL.
   const expired = new Set();
   const requests = fakeServer((message, sessionId) => {
     if (expired.has(sessionId)) return new Response(null, { status: 404 });

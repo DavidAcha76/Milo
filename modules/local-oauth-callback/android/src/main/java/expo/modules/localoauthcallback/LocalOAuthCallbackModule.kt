@@ -70,7 +70,6 @@ class LocalOAuthCallbackModule : Module() {
       try {
         client.use { receive(it, server, state, page) }
       } catch (_: IOException) {
-        // The browser can open speculative connections or close a tab mid-request.
       }
     }
   }

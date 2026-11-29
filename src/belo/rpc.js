@@ -81,7 +81,6 @@ export function createMcpClient(session) {
         method: 'POST', headers, redirect: 'error', signal: controller.signal,
         body: JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params }),
       });
-      // MCP Streamable HTTP: 404 on a request carrying Mcp-Session-Id means the server ended that session.
       if (response.status === 404 && headers['Mcp-Session-Id']) {
         version = mcpSession = initializing = undefined;
         throw new SessionEnded();
@@ -99,7 +98,6 @@ export function createMcpClient(session) {
       }
       return packet.result;
     } catch (error) {
-      // close() aborts on purpose and stays silent; any other abort is our own timeout.
       if (error?.name === 'AbortError' && !closed) {
         throw new Error('belo tardó demasiado en responder. Consultá el estado de la operación antes de reintentar.');
       }
@@ -132,7 +130,6 @@ export function createMcpClient(session) {
     async call(name, args = {}) {
       const fullName = 'belo_' + name;
       if (!BELO_TOOLS.has(fullName)) throw new Error('Herramienta fuera del catálogo de belo.');
-      // One retry on a fresh session: belo rejected the request unprocessed, and confirms are idempotent per quote.
       for (let attempt = 0; ; attempt++) {
         try {
           initializing ??= initialize().catch((error) => { initializing = undefined; throw error; });

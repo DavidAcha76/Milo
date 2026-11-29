@@ -122,7 +122,6 @@ export function receiveInstructions(route, amount = '', demo = false) {
   const units = amount ? decimalMinor(amount, code === 'USDC' ? 6 : 18) : null;
   const hexAddress = /^0x[0-9a-f]{40}$/i;
   const memoRequired = route.memo != null && route.memo !== '';
-  // Some chains have a bridged USDC variant. Require the route's contract there.
   const ambiguousUsdc = code === 'USDC' && ['ARBITRUM','POLYGON','AVALANCHE'].includes(key);
   const matches = route.contract
     ? typeof route.contract === 'string' && route.contract.toLowerCase() === contract?.toLowerCase()

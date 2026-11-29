@@ -60,7 +60,6 @@ export async function loadBeloSession(): Promise<BeloSession | null> {
     if (typeof session?.accessToken === 'string' && session.accessToken &&
         typeof session.expiresAt === 'number' && session.expiresAt > Date.now()) return session;
   } catch {
-    // Remove invalid or obsolete local session data below.
   }
   await clearBeloSession();
   return null;

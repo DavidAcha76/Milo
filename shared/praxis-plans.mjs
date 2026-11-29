@@ -363,7 +363,6 @@ export function reserveOperation(book,context,quote) {
 export function reconcileOperation(book,movement) {
   const op=book.payments.find((row)=>row.id===movement?.id);
   if (!op || !['requested','review'].includes(op.status)) return book;
-  // Older versions could link a reviewed receipt without closing its payment record.
   if (op.ref.type === 'commitment' && book.settlements.some((row) =>
     row.entryId === op.ref.id && row.movementId === movement.id)) {
     return { ...book, payments:book.payments.map((row) => row.id === op.id ? { ...row, status:'paid' } : row) };
