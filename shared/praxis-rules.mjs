@@ -72,3 +72,66 @@ export function checkOperation({ rules, kind, debits, balances, spent = {}, rese
   }
   return { allowed:!reasons.length, checked, reasons };
 }
+
+const STATUSES = new Set(['blocked','requested','success','failed','expired']);
+const MAX_DECISIONS = 200;
+const kindText = { pix:'el Pix', transfer:'la transferencia', swap:'la conversión' };
+const ruleText = { operation:'operación habilitada', perOperation:'tope por operación', monthly:'presupuesto del mes', keep:'mínimo a conservar' };
+
+export function decisionEntry(quote, verdict, status, now = new Date()) {
+  const debits = quote.debits.map((debit) => {
+    const [code, amount] = amountParts(debit);
+    return { currency:currencyCode(code), amount:String(amount ?? '') };
+  }).filter((debit) => debit.currency);
+  return { id:quote.id, at:now.toISOString(), kind:quote.kind, title:quote.title ?? '',
+    destination:quote.args?.address ?? quote.args?.pairCode ?? '', debits, checked:verdict.checked,
+    reasons:verdict.reasons.map((reason) => reason.message), status };
+}
+
+export function decisionStatus(beloStatus) {
+  if (beloStatus === 'success') return 'success';
+  if (beloStatus === 'failed' || beloStatus === 'rejected') return 'failed';
+  if (beloStatus === 'expired') return 'expired';
+  return 'requested';
+}
+
+export function recordDecision(list, entry) {
+  return [entry, ...list.filter((item) => item.id !== entry.id)].slice(0, MAX_DECISIONS);
+}
+
+export function updateDecision(list, id, beloStatus) {
+  const index = list.findIndex((item) => item.id === id);
+  if (index < 0 || list[index].status === 'blocked') return list;
+  const status = decisionStatus(beloStatus);
+  if (list[index].status === status) return list;
+  return list.map((item, i) => i === index ? { ...item, status } : item);
+}
+
+export function decisionsFrom(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item) => item && typeof item.id === 'string' && item.id && STATUSES.has(item.status) &&
+    Array.isArray(item.debits) && Array.isArray(item.checked) && Array.isArray(item.reasons));
+}
+
+export function monthSpent(list, now = new Date()) {
+  const spent = new Map();
+  for (const item of list) {
+    if (item.status !== 'requested' && item.status !== 'success') continue;
+    const at = new Date(item.at);
+    if (at.getFullYear() !== now.getFullYear() || at.getMonth() !== now.getMonth()) continue;
+    for (const debit of item.debits) spent.set(debit.currency, (spent.get(debit.currency) ?? 0n) + units(debit.amount));
+  }
+  return Object.fromEntries([...spent].map(([currency, amount]) => [currency, fromMinor(amount)]));
+}
+
+export function describeDecision(entry) {
+  const what = (kindText[entry.kind] ?? 'la operación') + ' a ' + entry.title + ' por ' +
+    entry.debits.map((debit) => debit.amount + ' ' + debit.currency).join(' + ');
+  if (entry.status === 'blocked') return ['Praxis bloqueó ' + what + '.', ...entry.reasons].join(' ');
+  if (entry.status === 'success') return 'belo completó ' + what + '.';
+  if (entry.status === 'failed') return 'belo rechazó o no completó ' + what + '.';
+  if (entry.status === 'expired') return 'La aprobación de ' + what + ' venció.';
+  const rules = [...new Set(entry.checked.map((key) => key.split(':')[0]))].filter((key) => ruleText[key]);
+  const list = rules.length > 1 ? rules.map((key) => ruleText[key]).join(', ') : 'solo operación habilitada';
+  return 'Solicitaste aprobación en belo para ' + what + '. Reglas comprobadas: ' + list + '.';
+}

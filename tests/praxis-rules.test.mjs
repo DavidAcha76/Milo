@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkOperation, rulesFrom } from '../shared/praxis-rules.mjs';
+import { checkOperation, decisionEntry, decisionsFrom, decisionStatus, describeDecision, monthSpent, recordDecision, rulesFrom, updateDecision } from '../shared/praxis-rules.mjs';
 
 const usdc = (amount) => [{ currency:'USDC', amount }];
 const withLimits = (limits, operations) => rulesFrom({ limits, operations });
@@ -87,4 +87,78 @@ test('suma débitos de la misma moneda', () => {
     debits:[{ currency:'USDC', amount:'60' }, { currency:'usdc', amount:'50' }], balances:[] });
   assert.equal(verdict.allowed, false);
   assert.match(verdict.reasons[0].message, /debita 110 USDC/);
+});
+
+const entry = (id, status, amount, at, currency = 'USDC') => ({ id, at, kind:'pix', title:'Ana', destination:'ana@pix',
+  debits:[{ currency, amount }], checked:['operation'], reasons:[], status });
+const pixQuote = (amount) => ({ id:'q1', kind:'pix', title:'Ana', args:{ address:'ana@pix' }, debits:usdc(amount) });
+
+test('decisionEntry arma la entrada desde la cotización', () => {
+  const made = decisionEntry(pixQuote('200'), jury('200'), 'blocked', new Date('2026-11-28T12:00:00Z'));
+  assert.equal(made.id, 'q1');
+  assert.equal(made.at, '2026-11-28T12:00:00.000Z');
+  assert.equal(made.destination, 'ana@pix');
+  assert.deepEqual(made.debits, [{ currency:'USDC', amount:'200' }]);
+  assert.deepEqual(made.reasons, [jury('200').reasons[0].message]);
+  assert.equal(made.status, 'blocked');
+});
+
+test('recordDecision reemplaza por id', () => {
+  const list = recordDecision(recordDecision([], entry('q1','blocked','1','2026-11-01')), entry('q1','requested','2','2026-11-02'));
+  assert.equal(list.length, 1);
+  assert.equal(list[0].status, 'requested');
+});
+
+test('recordDecision conserva 200', () => {
+  let list = [];
+  for (let i = 0; i < 205; i++) list = recordDecision(list, entry('q' + i, 'requested', '1', '2026-11-01'));
+  assert.equal(list.length, 200);
+  assert.equal(list[0].id, 'q204');
+});
+
+test('updateDecision no toca bloqueadas', () => {
+  const list = [entry('q1','blocked','1','2026-11-01')];
+  assert.equal(updateDecision(list, 'q1', 'success'), list);
+  assert.equal(updateDecision(list, 'nope', 'success'), list);
+  const requested = [entry('q2','requested','1','2026-11-01')];
+  assert.equal(updateDecision(requested, 'q2', 'awaiting_approval'), requested);
+  assert.equal(updateDecision(requested, 'q2', 'success')[0].status, 'success');
+});
+
+test('decisionStatus mapea estados', () => {
+  assert.equal(decisionStatus('success'), 'success');
+  assert.equal(decisionStatus('rejected'), 'failed');
+  assert.equal(decisionStatus('failed'), 'failed');
+  assert.equal(decisionStatus('expired'), 'expired');
+  assert.equal(decisionStatus('awaiting_approval'), 'requested');
+});
+
+test('monthSpent respeta el mes y el estado', () => {
+  const list = [
+    entry('a','requested','100',new Date(2026,10,3).toISOString()),
+    entry('b','success','50',new Date(2026,10,20).toISOString()),
+    entry('c','failed','70',new Date(2026,10,21).toISOString()),
+    entry('d','blocked','40',new Date(2026,10,22).toISOString()),
+    entry('e','success','90',new Date(2026,9,31).toISOString()),
+  ];
+  assert.deepEqual(monthSpent(list, new Date(2026,10,28)), { USDC:'150' });
+});
+
+test('describeDecision bloqueada', () => {
+  assert.equal(describeDecision(decisionEntry(pixQuote('200'), jury('200'), 'blocked')),
+    'Praxis bloqueó el Pix a Ana por 200 USDC. Te quedarían 30 USDC disponibles y tu mínimo es 100 USDC. Podés pagar hasta 130 USDC.');
+});
+
+test('describeDecision solicitada', () => {
+  const requested = { ...entry('q1','requested','130','2026-11-28'), checked:['operation','keep:USDC'] };
+  assert.equal(describeDecision(requested),
+    'Solicitaste aprobación en belo para el Pix a Ana por 130 USDC. Reglas comprobadas: operación habilitada, mínimo a conservar.');
+  assert.match(describeDecision(entry('q1','requested','1','2026-11-28')), /Reglas comprobadas: solo operación habilitada\.$/);
+  assert.equal(describeDecision({ ...entry('q1','success','1','2026-11-28'), kind:'swap' }), 'belo completó la conversión a Ana por 1 USDC.');
+});
+
+test('decisionsFrom descarta basura', () => {
+  assert.deepEqual(decisionsFrom({}), []);
+  assert.deepEqual(decisionsFrom([null, { id:'a', status:'nope' }]), []);
+  assert.equal(decisionsFrom([entry('a','success','1','2026-11-01')]).length, 1);
 });
