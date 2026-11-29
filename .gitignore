@@ -6,3 +6,7 @@ dist/
 *.tsbuildinfo
 *.log
 .env*
+
+.data/
+web-build/
+!.env.example

@@ -1,0 +1,10 @@
+node_modules
+.expo
+.data
+dist
+web-build
+android
+ios
+.git
+*.log
+.env*
