@@ -77,19 +77,22 @@ export const CAPABILITIES = {
   log: { title: 'Registro', prompt: '¿Qué operaciones decidió Milo?', tools: [] },
 };
 
-export function intent(text) {
-  const query = String(text)
+const normalized = (text) =>
+  String(text)
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
+
+export const negatesOperation = (text) =>
+  /\bno\s+(?:quiero\s+|deseo\s+|voy a\s+)?(?:pagar|transferir|enviar|convertir|cambiar|repetir|volver a pagar)\b/.test(
+    normalized(text),
+  );
+
+export function intent(text) {
+  const query = normalized(text);
   if (/\b(curve|morpho|layerzero|bridge|prestamo|credito|bolsa|acciones)\b/.test(query)) return null;
-  if (
-    /\bno\s+(?:quiero\s+|deseo\s+|voy a\s+)?(?:pagar|transferir|enviar|convertir|cambiar|repetir|volver a pagar)\b/.test(
-      query,
-    )
-  )
-    return null;
+  if (negatesOperation(query)) return null;
   if (/\b(remesa[s]?|aporte familiar|pago familiar)\b/.test(query)) return 'remittance';
   if (/\b(proyecto[s]?|acuerdo[s]?|anticipo[s]?|honorario[s]?)\b/.test(query)) return 'projects';
   if (/\b(perfil|comision|sueldo|ingreso objetivo|tesoreria|reposicion)\b/.test(query)) return 'profiles';
