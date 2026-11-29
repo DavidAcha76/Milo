@@ -291,3 +291,90 @@ export function describeDecision(entry, money = plainMoney) {
     .filter(Boolean)
     .join(' ');
 }
+
+export const SAFETY_STEPS = Object.freeze([
+  {
+    id: 'catalog',
+    title: 'Solo lo permitido',
+    guarantee:
+      'Praxis solo usa las herramientas de belo que el consultor necesita y los permisos que diste al conectar. Tu acceso a belo queda guardado cifrado: en el servidor en la web y en el almacenamiento seguro del teléfono en la app.',
+    stops:
+      'Frena acciones fuera del catálogo, como pools, créditos o inversiones de terceros, y cualquier operación si solo diste permiso de consulta.',
+  },
+  {
+    id: 'quote',
+    title: 'Cotización de belo',
+    guarantee:
+      'Cada operación parte de una cotización que calcula belo, con destinatario, débitos, comisiones y vencimiento.',
+    stops: 'Frena cotizaciones vencidas o que Praxis no preparó, y un segundo pedido sobre la misma cotización.',
+  },
+  {
+    id: 'rules',
+    title: 'Tus reglas',
+    guarantee:
+      'Praxis comprueba que la operación esté habilitada, el tope por operación, el presupuesto del mes y el mínimo a conservar, y reserva el importe en el mismo paso.',
+    stops: 'Frena cualquier operación que rompa una regla, aunque lleguen dos a la vez.',
+  },
+  {
+    id: 'approval',
+    title: 'Tu aprobación en belo',
+    guarantee: 'Praxis solo solicita la operación. El dinero se mueve cuando vos la aprobás en belo.',
+    stops: 'Frena que una operación se ejecute sin tu aprobación.',
+  },
+  {
+    id: 'result',
+    title: 'Resultado',
+    guarantee:
+      'belo informa cómo terminó y Praxis lee tu saldo real. Todo queda en el registro de decisiones, también lo bloqueado.',
+    stops: 'Frena que una operación desaparezca sin explicación.',
+  },
+]);
+
+const journeys = {
+  blocked: ['passed', 'passed', 'stopped', 'pending', 'pending'],
+  requested: ['passed', 'passed', 'passed', 'waiting', 'pending'],
+  failed: ['passed', 'passed', 'passed', 'stopped', 'pending'],
+  expired: ['passed', 'passed', 'passed', 'stopped', 'pending'],
+  success: ['passed', 'passed', 'passed', 'passed', 'passed'],
+};
+
+function stepNotes(entry, money) {
+  const allowed = Array.isArray(entry.allowedBy) && entry.allowedBy.length;
+  if (entry.status === 'blocked')
+    return { rules: entry.reasons?.length ? entry.reasons.join(' ') : 'Praxis la bloqueó por tus reglas.' };
+  if (entry.status === 'requested')
+    return {
+      rules: allowed ? 'Permitida por: ' + entry.allowedBy.join(', ') + '.' : '',
+      approval: 'Esperando que la apruebes en belo.',
+    };
+  if (entry.status === 'failed') return { approval: 'belo la rechazó o no la completó.' };
+  if (entry.status === 'expired') return { approval: 'La aprobación venció.' };
+  if (entry.status === 'success')
+    return {
+      result:
+        entry.leftSettled && Array.isArray(entry.left)
+          ? 'Saldo real después: ' + entry.left.map((row) => money(row.amount, row.currency)).join(' · ') + '.'
+          : 'belo la completó.',
+    };
+  return {};
+}
+
+export function decisionSteps(entry, money = plainMoney) {
+  const states = journeys[entry.status] ?? SAFETY_STEPS.map(() => 'pending');
+  const notes = stepNotes(entry, money);
+  return SAFETY_STEPS.map((step, index) => ({
+    id: step.id,
+    title: step.title,
+    state: states[index],
+    note: notes[step.id] ?? '',
+  }));
+}
+
+export function stepsHeadline(steps) {
+  const at = (state) => steps.findIndex((step) => step.state === state);
+  const label = (index) => 'el paso ' + (index + 1) + ' · ' + steps[index].title;
+  if (at('stopped') >= 0) return 'Detenida en ' + label(at('stopped'));
+  if (at('waiting') >= 0) return 'Esperando en ' + label(at('waiting'));
+  if (steps.length && steps.every((step) => step.state === 'passed')) return 'Pasó los ' + steps.length + ' pasos';
+  return 'Sin recorrido registrado';
+}

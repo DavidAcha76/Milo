@@ -3,13 +3,16 @@ import assert from 'node:assert/strict';
 import {
   checkOperation,
   decisionEntry,
+  decisionSteps,
   decisionsFrom,
   decisionStatus,
   describeDecision,
   monthSpent,
   recordDecision,
   rulesFrom,
+  SAFETY_STEPS,
   settleBalances,
+  stepsHeadline,
   updateDecision,
 } from '../shared/praxis-rules.mjs';
 
@@ -390,4 +393,87 @@ test('settleBalances guarda el saldo real y la frase deja de ser estimada', () =
   assert.deepEqual(settled[0].left, [{ currency: 'USDC', amount: '471.25' }]);
   assert.match(describeDecision(settled[0]), /Saldo después: 471.25 USDC\.$/);
   assert.equal(settleBalances(list, 'otro', []), list);
+});
+
+const logged = (status, extra = {}) => ({
+  id: 'q1',
+  at: '2026-11-29T12:00:00.000Z',
+  kind: 'pix',
+  title: 'Ana',
+  destination: '',
+  debits: usdc('200'),
+  checked: ['operation'],
+  reasons: [],
+  status,
+  ...extra,
+});
+const states = (steps) => steps.map((step) => step.state);
+const note = (steps, id) => steps.find((step) => step.id === id).note;
+
+test('SAFETY_STEPS tiene los cinco pasos en orden', () => {
+  assert.deepEqual(
+    SAFETY_STEPS.map((step) => step.id),
+    ['catalog', 'quote', 'rules', 'approval', 'result'],
+  );
+  for (const step of SAFETY_STEPS) {
+    assert.ok(step.title && step.guarantee && step.stops, step.id);
+  }
+});
+
+test('recorrido de una operación bloqueada', () => {
+  const reason = 'Te quedan 100 USDC del presupuesto del mes y esta operación debita 200 USDC.';
+  const steps = decisionSteps(logged('blocked', { reasons: [reason] }));
+  assert.deepEqual(states(steps), ['passed', 'passed', 'stopped', 'pending', 'pending']);
+  assert.equal(note(steps, 'rules'), reason);
+  assert.equal(note(steps, 'catalog'), '');
+  assert.equal(stepsHeadline(steps), 'Detenida en el paso 3 · Tus reglas');
+});
+
+test('bloqueada sin razones usa una nota genérica', () => {
+  assert.equal(note(decisionSteps(logged('blocked')), 'rules'), 'Praxis la bloqueó por tus reglas.');
+});
+
+test('recorrido de una aprobación solicitada', () => {
+  const steps = decisionSteps(
+    logged('requested', { allowedBy: ['operación habilitada', 'presupuesto del mes (te quedan 20 USDC)'] }),
+  );
+  assert.deepEqual(states(steps), ['passed', 'passed', 'passed', 'waiting', 'pending']);
+  assert.equal(note(steps, 'rules'), 'Permitida por: operación habilitada, presupuesto del mes (te quedan 20 USDC).');
+  assert.equal(note(steps, 'approval'), 'Esperando que la apruebes en belo.');
+  assert.equal(stepsHeadline(steps), 'Esperando en el paso 4 · Tu aprobación en belo');
+});
+
+test('rechazada y vencida se detienen en la aprobación', () => {
+  const failed = decisionSteps(logged('failed'));
+  const expired = decisionSteps(logged('expired'));
+  assert.deepEqual(states(failed), ['passed', 'passed', 'passed', 'stopped', 'pending']);
+  assert.deepEqual(states(expired), ['passed', 'passed', 'passed', 'stopped', 'pending']);
+  assert.equal(note(failed, 'approval'), 'belo la rechazó o no la completó.');
+  assert.equal(note(expired, 'approval'), 'La aprobación venció.');
+  assert.equal(stepsHeadline(expired), 'Detenida en el paso 4 · Tu aprobación en belo');
+});
+
+test('completada con saldo leído', () => {
+  const steps = decisionSteps(
+    logged('success', { leftSettled: true, left: [{ currency: 'USDC', amount: '300' }] }),
+    (amount, currency) => amount + ' ' + currency,
+  );
+  assert.deepEqual(states(steps), ['passed', 'passed', 'passed', 'passed', 'passed']);
+  assert.equal(note(steps, 'result'), 'Saldo real después: 300 USDC.');
+  assert.equal(stepsHeadline(steps), 'Pasó los 5 pasos');
+});
+
+test('decisión vieja sin campos opcionales', () => {
+  assert.equal(note(decisionSteps(logged('success')), 'result'), 'belo la completó.');
+  assert.equal(
+    note(decisionSteps(logged('success', { left: [{ currency: 'USDC', amount: '1' }] })), 'result'),
+    'belo la completó.',
+  );
+  assert.equal(note(decisionSteps(logged('requested')), 'rules'), '');
+});
+
+test('estado desconocido no rompe', () => {
+  const steps = decisionSteps(logged('raro'));
+  assert.deepEqual(states(steps), ['pending', 'pending', 'pending', 'pending', 'pending']);
+  assert.equal(stepsHeadline(steps), 'Sin recorrido registrado');
 });
