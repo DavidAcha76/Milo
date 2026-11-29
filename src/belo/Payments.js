@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
-import { Button, T } from '../ui';
+import { Button, C, T } from '../ui';
 import { approvalLink } from '../../shared/belo-actions.mjs';
 import { amountParts, currencyCode, decimalMinor, fromMinor, getMovement, pixAmount, plainAmount } from '../../shared/belo-finance.mjs';
 import { quoteFrom, requestApproval, reviewStatus, rows, unwrap } from '../../shared/belo-consultor.mjs';
@@ -65,6 +65,7 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
   const [accepted, setAccepted] = useState(false);
   const [balanceNote, setBalanceNote] = useState('');
   const [impact,setImpact] = useState([]);
+  const [verdict,setVerdict] = useState(null);
   const [networkOptions,setNetworkOptions]=useState([]);
   const lookedUp = useRef(new Map());
   const attempt = useRef(null);
@@ -84,6 +85,7 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
   if (mode === 'repeat' && !movement) return null;
   const prepare = () => run(async () => {
     setQuote(null);
+    setVerdict(null);
     setTracker(null);
     const balances = rows(await client.call('get_balances'), ['balances','currencies','items']);
     setBalanceNote(balances.map((b) => moneyText(b.balance ?? b.available ?? b.amount,b.currencyCode ?? b.currency)).join(' · '));
@@ -119,6 +121,7 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
       for(const row of current.breakdown)protectedAmounts[row.currency]=fromMinor(decimalMinor(row.reserved)+decimalMinor(row.due));
     }
     setImpact(quoteImpact(balances,next.debits,protectedAmounts));
+    setVerdict(await client.check(next,{ balances, reserved:protectedAmounts }));
     attempt.current = null;
     setQuote(next);
   });
@@ -217,7 +220,8 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
     {quote && impact.map((row)=><Note key={row.currency}>Saldo después del pago · {moneyText(row.after,row.currency)}
       {Number(row.protect)>0?' · Reservado para otros usos '+moneyText(row.protect,row.currency):''}
       {Number(row.gap)>0?' · Faltarían '+moneyText(row.gap,row.currency)+' para ese monto':''}</Note>)}
-    {quote && !tracker && <Button disabled={busy || debitRequired} onPress={send}>
+    {quote && verdict?.reasons.map((reason)=><T key={reason.rule+':'+reason.currency} color={C.danger} accessibilityLiveRegion="polite">{reason.message}</T>)}
+    {quote && !tracker && <Button disabled={busy || debitRequired || !verdict?.allowed} onPress={send}>
       {client.live ? 'Revisé la cotización · solicitar aprobación en belo' : 'Confirmar en la demo'}
     </Button>}
   </Panel>;

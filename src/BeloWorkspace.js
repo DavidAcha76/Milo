@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,13 +17,15 @@ import ProjectPlans from './belo/ProjectPlans';
 import { FinancialProfiles, Remittance } from './belo/IncomePlans';
 import { MonthReview, Pending, Preferences } from './belo/ReviewTools';
 import { bookFrom, cashPlan, linkReceipt, profileTypes, reconcileOperation, reserveOperation } from '../shared/praxis-plans.mjs';
+import { decisionsFrom, rulesFrom } from '../shared/praxis-rules.mjs';
+import { guardClient } from '../shared/praxis-guard.mjs';
 async function localAccountKey(routes) {
   const anchor = routes.map((route) => JSON.stringify([route.currency, route.network, route.address, route.memo ?? ''])).sort().join('\n');
   return anchor ? 'praxis.belo.annotations.' + await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, anchor) : null;
 }
 
 const demoKey = 'praxis.belo.annotations.demo';
-const initialSettings = { tags:{}, merchantRules:{}, goals:[], incomePattern:'', coverageConfirmed:false, book:bookFrom() };
+const initialSettings = { tags:{}, merchantRules:{}, goals:[], incomePattern:'', coverageConfirmed:false, book:bookFrom(), rules:rulesFrom(), decisions:[] };
 const initialFields = { text:'', days:7, currency:'', amount:'', network:'', mode:'all' };
 const accountTabs = ['agent','receive','verify','review','pay','repeat','swap','balances'];
 const planTabs = ['projects','split','remittance','profiles','cash','pending','month','goals','preferences'];
@@ -39,7 +41,11 @@ function BalanceList({ balances }) {
   </Panel>;
 }
 
-export default function BeloWorkspace({ client }) {
+export default function BeloWorkspace({ client: baseClient }) {
+  const client = useMemo(() => guardClient(baseClient, {
+    read: async () => { await accountRestore.current; return settingsRef.current; },
+    write: (update) => persist((current) => ({ ...current, decisions:update(decisionsFrom(current.decisions)) })),
+  }), [baseClient]);
   const [tab,setTab] = useState('agent');
   const [routes,setRoutes] = useState([]);
   const [routeState,setRouteState] = useState('loading');
@@ -133,7 +139,7 @@ export default function BeloWorkspace({ client }) {
       if (contents) {
         try {
           const stored = JSON.parse(contents);
-          const next = { ...initialSettings, ...stored, book:bookFrom(stored.book) };
+          const next = { ...initialSettings, ...stored, book:bookFrom(stored.book), rules:rulesFrom(stored.rules), decisions:decisionsFrom(stored.decisions) };
           settingsRef.current = next;
           setSettings(next);
         } catch {
