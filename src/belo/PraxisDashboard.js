@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Button, C, T, focusRing } from '../ui';
@@ -6,7 +6,7 @@ import { CAPABILITIES } from '../../shared/belo-consultor.mjs';
 import { currencyCode, decimalMinor, displayAmount, fromMinor } from '../../shared/belo-finance.mjs';
 import { codeOf } from './Goals';
 
-export const illustrations = {
+const illustrations = {
   agent: require('../../assets/consultor/agent.png'),
   receive: require('../../assets/consultor/receive.png'),
   verify: require('../../assets/consultor/verify.png'),
@@ -45,13 +45,26 @@ const steps = [
 ];
 
 const currencyNames = {
-  BOLt: 'BOB', ARGt: 'ARS', BRAt: 'BRL', MEXt: 'MXN', COLt: 'COP', PERt: 'PEN', CHLt: 'CLP',
+  BOLt: 'BOB',
+  ARGt: 'ARS',
+  BRAt: 'BRL',
+  MEXt: 'MXN',
+  COLt: 'COP',
+  PERt: 'PEN',
+  CHLt: 'CLP',
 };
 const flags = {
-  ARGt: '🇦🇷', BRAt: '🇧🇷', MEXt: '🇲🇽', COLt: '🇨🇴', PERt: '🇵🇪', CHLt: '🇨🇱', USDC: '$', USDT: '$',
+  ARGt: '🇦🇷',
+  BRAt: '🇧🇷',
+  MEXt: '🇲🇽',
+  COLt: '🇨🇴',
+  PERt: '🇵🇪',
+  CHLt: '🇨🇱',
+  USDC: '$',
+  USDT: '$',
 };
 
-export const toolTitle = (tool) => tool === 'agent' ? 'Preguntale al consultor' : CAPABILITIES[tool]?.title;
+export const toolTitle = (tool) => (tool === 'agent' ? 'Preguntale al consultor' : CAPABILITIES[tool]?.title);
 
 export function Glyph({ name, size = 20, color = C.ink }) {
   const paths = {
@@ -60,7 +73,8 @@ export function Glyph({ name, size = 20, color = C.ink }) {
     down: 'm5 9 7 7 7-7',
     trend: 'm3 17 6-6 4 4 7-8m-5 0h5v5',
     eye: 'M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12Z',
-    hidden: 'M3 3l18 18M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 10 6.5 10 6.5a17 17 0 0 1-3.3 3.7M6.1 7.5A16 16 0 0 0 2 12s4 6.5 10 6.5c1.3 0 2.5-.3 3.6-.8',
+    hidden:
+      'M3 3l18 18M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 10 6.5 10 6.5a17 17 0 0 1-3.3 3.7M6.1 7.5A16 16 0 0 0 2 12s4 6.5 10 6.5c1.3 0 2.5-.3 3.6-.8',
     vault: 'M4 10a7 7 0 0 1 7-5h2l3-2v3l2 2h3v5h-2a7 7 0 0 1-2 3v3h-3v-2H9v2H6v-3a6 6 0 0 1-2-6Zm0 0H2V8m8 0h3',
     help: 'M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1-1 2.2m0 3h.01',
     home: 'm3 11 9-8 9 8v9h-6v-6H9v6H3z',
@@ -69,80 +83,173 @@ export function Glyph({ name, size = 20, color = C.ink }) {
     chat: 'M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5',
     lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   };
-  return <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-    <Path d={paths[name]} fill="none" stroke={color} strokeWidth={name === 'back' ? 2.5 : 1.65} strokeLinecap="round" strokeLinejoin="round" />
-    {name === 'eye' && <Circle cx={12} cy={12} r={3} fill="none" stroke={color} strokeWidth={1.65} />}
-    {name === 'help' && <Circle cx={12} cy={12} r={10} fill="none" stroke={color} strokeWidth={1.65} />}
-  </Svg>;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+      <Path
+        d={paths[name]}
+        fill="none"
+        stroke={color}
+        strokeWidth={name === 'back' ? 2.5 : 1.65}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {name === 'eye' && <Circle cx={12} cy={12} r={3} fill="none" stroke={color} strokeWidth={1.65} />}
+      {name === 'help' && <Circle cx={12} cy={12} r={10} fill="none" stroke={color} strokeWidth={1.65} />}
+    </Svg>
+  );
 }
 
 /** @param {{ title: string, onBack?: (() => void) | null, backLabel?: string, disabled?: boolean, desktop?: boolean, eyebrow?: string | null, activity?: string | null }} props */
-export function ScreenHeading({ title, onBack, backLabel = 'Volver a Cuenta', disabled = false, desktop = false, eyebrow = null, activity = null }) {
-  return <View style={[styles.heading, desktop && styles.desktopHeading]}>
-    {onBack && <Pressable accessibilityRole="button" accessibilityLabel={backLabel}
-      disabled={disabled} onPress={onBack}
-      style={({ pressed, hovered, focused }) => [styles.iconButton, styles.backButton, hovered && styles.backHover,
-        pressed && styles.pressed, focused && focusRing]}>
-      <Glyph name="back" size={22} />
-    </Pressable>}
-    <View style={styles.headingText}>
-      {eyebrow ? <T size={12} weight="bold" color={C.green}>{eyebrow}</T> : null}
-      <T accessibilityRole="header" size={desktop ? 30 : 24} weight="bold">{title}</T>
+export function ScreenHeading({
+  title,
+  onBack,
+  backLabel = 'Volver a Cuenta',
+  disabled = false,
+  desktop = false,
+  eyebrow = null,
+  activity = null,
+}) {
+  return (
+    <View style={[styles.heading, desktop && styles.desktopHeading]}>
+      {onBack && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={backLabel}
+          disabled={disabled}
+          onPress={onBack}
+          style={({ pressed, hovered, focused }) => [
+            styles.iconButton,
+            styles.backButton,
+            hovered && styles.backHover,
+            pressed && styles.pressed,
+            focused && focusRing,
+          ]}
+        >
+          <Glyph name="back" size={22} />
+        </Pressable>
+      )}
+      <View style={styles.headingText}>
+        {eyebrow ? (
+          <T size={12} weight="bold" color={C.green}>
+            {eyebrow}
+          </T>
+        ) : null}
+        <T accessibilityRole="header" size={desktop ? 30 : 24} weight="bold">
+          {title}
+        </T>
+      </View>
+      <View
+        style={[styles.busySlot, desktop && styles.desktopBusySlot]}
+        pointerEvents="none"
+        accessibilityLiveRegion="polite"
+      >
+        {activity && (
+          <View style={styles.busyPill}>
+            <ActivityIndicator size="small" color={C.green} />
+            <T size={11} color={C.muted}>
+              {activity}
+            </T>
+          </View>
+        )}
+      </View>
     </View>
-    <View style={[styles.busySlot, desktop && styles.desktopBusySlot]} pointerEvents="none" accessibilityLiveRegion="polite">
-      {activity && <View style={styles.busyPill}>
-        <ActivityIndicator size="small" color={C.green} />
-        <T size={11} color={C.muted}>{activity}</T>
-      </View>}
-    </View>
-  </View>;
+  );
 }
 
 function HowItWorks({ desktop }) {
-  return <View style={styles.section}>
-    <View style={styles.inline}>
-      <Glyph name="lock" size={17} color={C.green} />
-      <T size={16} weight="bold" accessibilityRole="header">Cómo funciona</T>
+  return (
+    <View style={styles.section}>
+      <View style={styles.inline}>
+        <Glyph name="lock" size={17} color={C.green} />
+        <T size={16} weight="bold" accessibilityRole="header">
+          Cómo funciona
+        </T>
+      </View>
+      <View style={[styles.steps, desktop && styles.desktopSteps]}>
+        {steps.map(([title, text], index) => (
+          <View key={title} style={[styles.step, desktop && styles.desktopStep]}>
+            <View style={styles.stepNumber}>
+              <T size={13} weight="bold" color={C.darkInk}>
+                {index + 1}
+              </T>
+            </View>
+            <View style={styles.stepCopy}>
+              <T size={14} weight="bold">
+                {title}
+              </T>
+              <T size={13} color={C.muted}>
+                {text}
+              </T>
+            </View>
+          </View>
+        ))}
+      </View>
     </View>
-    <View style={[styles.steps, desktop && styles.desktopSteps]}>
-      {steps.map(([title, text], index) => <View key={title} style={[styles.step, desktop && styles.desktopStep]}>
-        <View style={styles.stepNumber}><T size={13} weight="bold" color={C.darkInk}>{index + 1}</T></View>
-        <View style={styles.stepCopy}>
-          <T size={14} weight="bold">{title}</T>
-          <T size={13} color={C.muted}>{text}</T>
-        </View>
-      </View>)}
-    </View>
-  </View>;
+  );
 }
 
 export function ScreenIntro({ title, children, icon }) {
-  return <View style={styles.intro}>
-    {icon && <Image source={illustrations[icon]} style={styles.introImage} resizeMode="contain" accessible={false} />}
-    <View style={styles.introCopy}>
-      <T accessibilityRole="header" weight="bold" size={18}>{title}</T>
-      {children ? <T color={C.muted} size={14}>{children}</T> : null}
+  return (
+    <View style={styles.intro}>
+      {icon && <Image source={illustrations[icon]} style={styles.introImage} resizeMode="contain" accessible={false} />}
+      <View style={styles.introCopy}>
+        <T accessibilityRole="header" weight="bold" size={18}>
+          {title}
+        </T>
+        {children ? (
+          <T color={C.muted} size={14}>
+            {children}
+          </T>
+        ) : null}
+      </View>
     </View>
-  </View>;
+  );
 }
 
 function CurrencyMark({ code, compact }) {
-  return <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-    style={[styles.currencyMark, compact && styles.markSmall]}>
-    {code === 'BOLt' || code === 'BOB' ? <>
-      <View style={[styles.flagStripe, { backgroundColor: '#E12639' }]} />
-      <View style={[styles.flagStripe, { backgroundColor: '#FCD145' }]} />
-      <View style={[styles.flagStripe, { backgroundColor: '#61A24B' }]} />
-    </> : <T weight="bold" size={compact ? 11 : 16} color={C.green}>{flags[code] ?? code.charAt(0)}</T>}
-  </View>;
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.currencyMark, compact && styles.markSmall]}
+    >
+      {code === 'BOLt' || code === 'BOB' ? (
+        <>
+          <View style={[styles.flagStripe, { backgroundColor: '#E12639' }]} />
+          <View style={[styles.flagStripe, { backgroundColor: '#FCD145' }]} />
+          <View style={[styles.flagStripe, { backgroundColor: '#61A24B' }]} />
+        </>
+      ) : (
+        <T weight="bold" size={compact ? 11 : 16} color={C.green}>
+          {flags[code] ?? code.charAt(0)}
+        </T>
+      )}
+    </View>
+  );
 }
 
-function BalanceCard({ balances, vaults, loading, currency, onCurrency, hidden, onVisibility, connected, demo, total = false }) {
+function BalanceCard({
+  balances,
+  vaults,
+  loading,
+  currency,
+  onCurrency,
+  hidden,
+  onVisibility,
+  connected,
+  demo,
+  total = false,
+}) {
   const [selecting, setSelecting] = useState(false);
-  if (!loading && !connected && !demo) return <View style={[styles.balanceCard, styles.balanceEmpty]}>
-    <T color={C.muted}>Saldo disponible</T>
-    <T size={15} color={C.faint}>Conectá tu cuenta de belo para ver tu saldo acá.</T>
-  </View>;
+  if (!loading && !connected && !demo)
+    return (
+      <View style={[styles.balanceCard, styles.balanceEmpty]}>
+        <T color={C.muted}>Saldo disponible</T>
+        <T size={15} color={C.faint}>
+          Conectá tu cuenta de belo para ver tu saldo acá.
+        </T>
+      </View>
+    );
   const includeVaults = total && vaults !== null;
   const balance = balances.find((item) => currencyCode(codeOf(item)) === currency);
   const available = decimalMinor(balance?.balance ?? balance?.available ?? balance?.amount);
@@ -151,223 +258,456 @@ function BalanceCard({ balances, vaults, loading, currency, onCurrency, hidden, 
   const valid = available !== null && amounts.every((amount) => amount !== null);
   const formatted = valid ? displayAmount(fromMinor(amounts.reduce((sum, amount) => sum + amount, available))) : '—';
   const currencies = [...new Set(balances.map((item) => currencyCode(codeOf(item))).filter(Boolean))];
-  return <View style={styles.balanceCard}>
-    <View style={styles.horizontal}>
-      <T color={C.muted}>{includeVaults && valid ? 'Saldo total' : 'Saldo disponible'}</T>
-      <Pressable accessibilityRole="button" accessibilityLabel={'Moneda del saldo: ' + (currencyNames[currency] ?? currency)}
-        accessibilityState={{ expanded: selecting, disabled: currencies.length < 2 }}
-        disabled={currencies.length < 2} onPress={() => setSelecting(!selecting)} style={styles.currencyPicker}>
-        <CurrencyMark code={currency} compact />
-        <T size={14} color={C.muted}>{currencyNames[currency] ?? currency}</T>
-        {currencies.length > 1 && <Glyph name="down" size={14} color={C.muted} />}
-      </Pressable>
+  return (
+    <View style={styles.balanceCard}>
+      <View style={styles.horizontal}>
+        <T color={C.muted}>{includeVaults && valid ? 'Saldo total' : 'Saldo disponible'}</T>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={'Moneda del saldo: ' + (currencyNames[currency] ?? currency)}
+          accessibilityState={{ expanded: selecting, disabled: currencies.length < 2 }}
+          disabled={currencies.length < 2}
+          onPress={() => setSelecting(!selecting)}
+          style={styles.currencyPicker}
+        >
+          <CurrencyMark code={currency} compact />
+          <T size={14} color={C.muted}>
+            {currencyNames[currency] ?? currency}
+          </T>
+          {currencies.length > 1 && <Glyph name="down" size={14} color={C.muted} />}
+        </Pressable>
+      </View>
+      <View style={[styles.horizontal, styles.amountRow]}>
+        {loading ? (
+          <View style={styles.amount}>
+            <ActivityIndicator color={C.green} style={styles.alignStart} />
+          </View>
+        ) : (
+          <T accessibilityLabel={hidden ? 'Saldo oculto' : undefined} weight="bold" size={34} style={styles.amount}>
+            {hidden ? '••••' : formatted}
+          </T>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={hidden ? 'Mostrar saldo' : 'Ocultar saldo'}
+          onPress={onVisibility}
+          style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+        >
+          <Glyph name={hidden ? 'hidden' : 'eye'} size={23} />
+        </Pressable>
+      </View>
+      {selecting && currencies.length > 1 && (
+        <View style={styles.currencyOptions}>
+          {currencies.map((code) => (
+            <Pressable
+              key={code}
+              accessibilityRole="button"
+              accessibilityState={{ selected: code === currency }}
+              style={styles.currencyOption}
+              onPress={() => {
+                onCurrency(code);
+                setSelecting(false);
+              }}
+            >
+              <CurrencyMark code={code} compact />
+              <T size={14} color={code === currency ? C.green : C.ink}>
+                {currencyNames[code] ?? code}
+              </T>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </View>
-    <View style={[styles.horizontal, styles.amountRow]}>
-      {loading ? <View style={styles.amount}><ActivityIndicator color={C.green} style={styles.alignStart} /></View> : <T
-        accessibilityLabel={hidden ? 'Saldo oculto' : undefined} weight="bold" size={34}
-        style={styles.amount}>{hidden ? '••••' : formatted}</T>}
-      <Pressable accessibilityRole="button" accessibilityLabel={hidden ? 'Mostrar saldo' : 'Ocultar saldo'}
-        onPress={onVisibility} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-        <Glyph name={hidden ? 'hidden' : 'eye'} size={23} />
-      </Pressable>
-    </View>
-    {selecting && currencies.length > 1 && <View style={styles.currencyOptions}>
-      {currencies.map((code) => <Pressable key={code} accessibilityRole="button"
-        accessibilityState={{ selected: code === currency }} style={styles.currencyOption}
-        onPress={() => { onCurrency(code); setSelecting(false); }}>
-        <CurrencyMark code={code} compact />
-        <T size={14} color={code === currency ? C.green : C.ink}>{currencyNames[code] ?? code}</T>
-      </Pressable>)}
-    </View>}
-  </View>;
+  );
 }
 
 function BalanceError({ error, onRefresh }) {
-  return error ? <View style={styles.inlineError}>
-    <T color={C.danger} size={13} accessibilityLiveRegion="polite">No pudimos consultar el saldo.</T>
-    <Button small tone="outline" onPress={onRefresh}>Reintentar</Button>
-  </View> : null;
+  return error ? (
+    <View style={styles.inlineError}>
+      <T color={C.danger} size={13} accessibilityLiveRegion="polite">
+        No pudimos consultar el saldo.
+      </T>
+      <Button small tone="outline" onPress={onRefresh}>
+        Reintentar
+      </Button>
+    </View>
+  ) : null;
 }
 
 function Shortcut({ tool, onTool, disabled, desktop }) {
-  return <Pressable accessibilityRole="button"
-    accessibilityLabel={toolTitle(tool)} disabled={disabled} onPress={() => onTool(tool)}
-    style={({ pressed, hovered, focused }) => [styles.shortcut, desktop && styles.desktopShortcut,
-      hovered && !disabled && (desktop ? styles.shortcutHover : styles.mobileShortcutHover),
-      pressed && styles.pressed, focused && focusRing, disabled && styles.disabled]}>
-    <View style={[styles.shortcutTile, desktop && styles.desktopShortcutTile]}>
-      <Image source={illustrations[tool]} style={styles.shortcutImage} resizeMode="contain" accessible={false} />
-    </View>
-    <T size={desktop ? 13 : 12} color={C.ink} weight="medium"
-      style={desktop ? styles.desktopShortcutLabel : styles.shortcutLabel}>{toolTitle(tool)}</T>
-  </Pressable>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={toolTitle(tool)}
+      disabled={disabled}
+      onPress={() => onTool(tool)}
+      style={({ pressed, hovered, focused }) => [
+        styles.shortcut,
+        desktop && styles.desktopShortcut,
+        hovered && !disabled && (desktop ? styles.shortcutHover : styles.mobileShortcutHover),
+        pressed && styles.pressed,
+        focused && focusRing,
+        disabled && styles.disabled,
+      ]}
+    >
+      <View style={[styles.shortcutTile, desktop && styles.desktopShortcutTile]}>
+        <Image source={illustrations[tool]} style={styles.shortcutImage} resizeMode="contain" accessible={false} />
+      </View>
+      <T
+        size={desktop ? 13 : 12}
+        color={C.ink}
+        weight="medium"
+        style={desktop ? styles.desktopShortcutLabel : styles.shortcutLabel}
+      >
+        {toolTitle(tool)}
+      </T>
+    </Pressable>
+  );
 }
 
 function ShortcutGrid({ tools, onTool, disabled, desktop = false }) {
-  return <View style={[styles.shortcutGrid, desktop && styles.desktopShortcutGrid]}>
-    {tools.map((tool) => <Shortcut key={tool} tool={tool} onTool={onTool} disabled={disabled} desktop={desktop} />)}
-    {desktop && Array.from({ length: (4 - tools.length % 4) % 4 }, (_, i) =>
-      <View key={'gap' + i} style={[styles.desktopShortcut, styles.shortcutPlaceholder]} />)}
-  </View>;
+  return (
+    <View style={[styles.shortcutGrid, desktop && styles.desktopShortcutGrid]}>
+      {tools.map((tool) => (
+        <Shortcut key={tool} tool={tool} onTool={onTool} disabled={disabled} desktop={desktop} />
+      ))}
+      {desktop &&
+        Array.from({ length: (4 - (tools.length % 4)) % 4 }, (_, i) => (
+          <View key={'gap' + i} style={[styles.desktopShortcut, styles.shortcutPlaceholder]} />
+        ))}
+    </View>
+  );
 }
 
 function ToolGroups({ onTool, disabled, desktop }) {
-  return <View style={[styles.groups, !desktop && styles.mobileGroups]}>
-    {toolGroups.map(({ title, tools }) => <View key={title} style={styles.group}>
-      <T size={11} color={C.muted} weight="bold" style={styles.groupLabel} accessibilityRole="header">{title}</T>
-      <ShortcutGrid tools={tools} onTool={onTool} disabled={disabled} desktop={desktop} />
-    </View>)}
-  </View>;
+  return (
+    <View style={[styles.groups, !desktop && styles.mobileGroups]}>
+      {toolGroups.map(({ title, tools }) => (
+        <View key={title} style={styles.group}>
+          <T size={11} color={C.muted} weight="bold" style={styles.groupLabel} accessibilityRole="header">
+            {title}
+          </T>
+          <ShortcutGrid tools={tools} onTool={onTool} disabled={disabled} desktop={desktop} />
+        </View>
+      ))}
+    </View>
+  );
 }
 
 function AskCard({ onPress, disabled }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel="Preguntale al consultor"
-    disabled={disabled} onPress={onPress}
-    style={({ pressed, hovered, focused }) => [styles.ask, hovered && !disabled && styles.askHover,
-      pressed && styles.pressed, focused && focusRing, disabled && styles.disabled]}>
-    <Image source={illustrations.agent} style={styles.askImage} resizeMode="contain" accessible={false} />
-    <View style={styles.askCopy}>
-      <T size={16} weight="bold">Preguntale al consultor</T>
-      <T size={13} color={C.muted}>“¿Me llegó un cobro?” · “¿Qué tengo pendiente?”</T>
-    </View>
-    <View style={styles.askArrow}><Glyph name="chat" size={20} color={C.darkInk} /></View>
-  </Pressable>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Preguntale al consultor"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed, hovered, focused }) => [
+        styles.ask,
+        hovered && !disabled && styles.askHover,
+        pressed && styles.pressed,
+        focused && focusRing,
+        disabled && styles.disabled,
+      ]}
+    >
+      <Image source={illustrations.agent} style={styles.askImage} resizeMode="contain" accessible={false} />
+      <View style={styles.askCopy}>
+        <T size={16} weight="bold">
+          Preguntale al consultor
+        </T>
+        <T size={13} color={C.muted}>
+          “¿Me llegó un cobro?” · “¿Qué tengo pendiente?”
+        </T>
+      </View>
+      <View style={styles.askArrow}>
+        <Glyph name="chat" size={20} color={C.darkInk} />
+      </View>
+    </Pressable>
+  );
 }
 
 /** @param {{ status?: import('react').ReactNode, activity?: string | null, desktop?: boolean, [prop: string]: any }} props */
-export function ConsultorDashboard({ account, onTool, onBack, onConnect, onDemo, onExitDemo, busy, requested, onAccessLayout, desktop = false, status = null, activity = null }) {
+export function ConsultorDashboard({
+  account,
+  onTool,
+  onConnect,
+  onDemo,
+  onExitDemo,
+  busy,
+  requested,
+  onAccessLayout,
+  desktop = false,
+  status = null,
+  activity = null,
+}) {
   const { currency, balances, vaults, hidden, loading, connected, demo } = account;
   const balance = balances.find((item) => currencyCode(codeOf(item)) === currency);
   const earned = balance?.earned?.month;
-  const access = !connected && !demo && !loading && <View style={styles.access}
-    onLayout={(event) => onAccessLayout(event.nativeEvent.layout.y)}>
-    {requested && <T size={14} weight="bold">{toolTitle(requested)}</T>}
-    <Button onPress={onConnect}>Conectar mi cuenta de belo</Button>
-    <Button tone="outline" onPress={onDemo}>Probar con datos de ejemplo</Button>
-  </View>;
-  const overview = <>
-    <BalanceCard {...account} total />
-    <BalanceError error={account.error} onRefresh={account.onRefresh} />
-    <View style={styles.section}>
-      <T size={11} color={C.muted} style={styles.sectionLabel}>Disponible</T>
-      <View style={styles.borderedCard}>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => onTool('balances')}
-          style={({ pressed }) => [styles.yieldRow, pressed && styles.pressed]}>
-          <View style={styles.inline}><Glyph name="trend" size={15} color={C.green} /><T color={C.green} size={14}>Rendimientos</T></View>
-          <View style={styles.inline}>
-            <T color={C.green} size={13}>{hidden ? '••••' : earned == null ? '—' : displayAmount(earned) + ' ' + (currencyNames[currency] ?? currency)}</T>
-            <Glyph name="next" color={C.green} size={14} />
-          </View>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={'Ingresar dinero'} disabled={busy} onPress={() => onTool('receive')}
-          style={({ pressed }) => [styles.accountRow, pressed && styles.pressed]}>
-          <View style={styles.inline}>
-            <CurrencyMark code={currency} />
-            <View style={styles.assetDetails}>
-              <T size={14} weight="bold">{currency}</T>
-              {balance?.yield?.rate && !hidden ? <T size={12} color={C.green}>{balance.yield.rate}</T> : null}
+  const access = !connected && !demo && !loading && (
+    <View style={styles.access} onLayout={(event) => onAccessLayout(event.nativeEvent.layout.y)}>
+      {requested && (
+        <T size={14} weight="bold">
+          {toolTitle(requested)}
+        </T>
+      )}
+      <Button onPress={onConnect}>Conectar mi cuenta de belo</Button>
+      <Button tone="outline" onPress={onDemo}>
+        Probar con datos de ejemplo
+      </Button>
+    </View>
+  );
+  const overview = (
+    <>
+      <BalanceCard {...account} total />
+      <BalanceError error={account.error} onRefresh={account.onRefresh} />
+      <View style={styles.section}>
+        <T size={11} color={C.muted} style={styles.sectionLabel}>
+          Disponible
+        </T>
+        <View style={styles.borderedCard}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => onTool('balances')}
+            style={({ pressed }) => [styles.yieldRow, pressed && styles.pressed]}
+          >
+            <View style={styles.inline}>
+              <Glyph name="trend" size={15} color={C.green} />
+              <T color={C.green} size={14}>
+                Rendimientos
+              </T>
             </View>
+            <View style={styles.inline}>
+              <T color={C.green} size={13}>
+                {hidden
+                  ? '••••'
+                  : earned == null
+                    ? '—'
+                    : displayAmount(earned) + ' ' + (currencyNames[currency] ?? currency)}
+              </T>
+              <Glyph name="next" color={C.green} size={14} />
+            </View>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={'Ingresar dinero'}
+            disabled={busy}
+            onPress={() => onTool('receive')}
+            style={({ pressed }) => [styles.accountRow, pressed && styles.pressed]}
+          >
+            <View style={styles.inline}>
+              <CurrencyMark code={currency} />
+              <View style={styles.assetDetails}>
+                <T size={14} weight="bold">
+                  {currency}
+                </T>
+                {balance?.yield?.rate && !hidden ? (
+                  <T size={12} color={C.green}>
+                    {balance.yield.rate}
+                  </T>
+                ) : null}
+              </View>
+            </View>
+            <View style={styles.inline}>
+              <T color={C.green} size={14}>
+                Ingresar
+              </T>
+              <Glyph name="next" color={C.green} size={16} />
+            </View>
+          </Pressable>
+        </View>
+      </View>
+      <View style={styles.section}>
+        <T size={11} color={C.muted} style={styles.sectionLabel}>
+          Reservado
+        </T>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => onTool('goals')}
+          style={({ pressed }) => [styles.borderedCard, styles.accountRow, pressed && styles.pressed]}
+        >
+          <View style={styles.inline}>
+            <View style={styles.currencyMark}>
+              <Glyph name="vault" size={21} />
+            </View>
+            <T size={16}>Alcancías</T>
           </View>
-          <View style={styles.inline}><T color={C.green} size={14}>Ingresar</T><Glyph name="next" color={C.green} size={16} /></View>
+          <View style={styles.inline}>
+            <T color={C.green} size={14}>
+              {vaults?.length ? 'Ver alcancías' : 'Ver metas'}
+            </T>
+            <Glyph name="next" color={C.green} size={16} />
+          </View>
         </Pressable>
       </View>
-    </View>
-    <View style={styles.section}>
-      <T size={11} color={C.muted} style={styles.sectionLabel}>Reservado</T>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => onTool('goals')}
-        style={({ pressed }) => [styles.borderedCard, styles.accountRow, pressed && styles.pressed]}>
-        <View style={styles.inline}>
-          <View style={styles.currencyMark}><Glyph name="vault" size={21} /></View>
-          <T size={16}>Alcancías</T>
-        </View>
-        <View style={styles.inline}>
-          <T color={C.green} size={14}>{vaults?.length ? 'Ver alcancías' : 'Ver metas'}</T><Glyph name="next" color={C.green} size={16} />
-        </View>
-      </Pressable>
-    </View>
-  </>;
-  const demoBanner = demo && <View style={styles.demoBanner} accessibilityLiveRegion="polite">
-    <View style={styles.demoCopy}>
-      <T size={14} weight="bold" color={C.violet}>Modo demo</T>
-      <T size={13} color={C.muted}>Saldos, movimientos y direcciones ficticias. Nada se envía a belo.</T>
-    </View>
-    <Button small tone="outline" onPress={onExitDemo}>Salir</Button>
-  </View>;
-  return <View style={styles.screen}>
-    <ScreenHeading title="Consultor" eyebrow={desktop ? null : 'Praxis'} onBack={null} desktop={desktop} activity={activity ?? (busy ? 'Cargando…' : null)} />
-    {!demo && <T color={C.muted} size={14} style={styles.lede}>
-      Consultá tu cuenta y prepará las operaciones que después aprobás en belo.
-    </T>}
-    {demoBanner}
-    {account.notice && <T color={C.danger} size={14} accessibilityLiveRegion="polite">{account.notice}</T>}
-    {status}
-    {desktop ? <View style={styles.columns}>
-      <View style={styles.toolsColumn}>
-        <AskCard onPress={() => onTool('agent')} disabled={busy} />
-        <ToolGroups onTool={onTool} disabled={busy} desktop />
+    </>
+  );
+  const demoBanner = demo && (
+    <View style={styles.demoBanner} accessibilityLiveRegion="polite">
+      <View style={styles.demoCopy}>
+        <T size={14} weight="bold" color={C.violet}>
+          Modo demo
+        </T>
+        <T size={13} color={C.muted}>
+          Saldos, movimientos y direcciones ficticias. Nada se envía a belo.
+        </T>
       </View>
-      <View style={styles.accountColumn}>{access}{overview}</View>
-    </View> : <>
-      {access}
-      <AskCard onPress={() => onTool('agent')} disabled={busy} />
-      {overview}
-      <ToolGroups onTool={onTool} disabled={busy} />
-    </>}
-  </View>;
+      <Button small tone="outline" onPress={onExitDemo}>
+        Salir
+      </Button>
+    </View>
+  );
+  return (
+    <View style={styles.screen}>
+      <ScreenHeading
+        title="Consultor"
+        eyebrow={desktop ? null : 'Praxis'}
+        onBack={null}
+        desktop={desktop}
+        activity={activity ?? (busy ? 'Cargando…' : null)}
+      />
+      {!demo && (
+        <T color={C.muted} size={14} style={styles.lede}>
+          Consultá tu cuenta y prepará las operaciones que después aprobás en belo.
+        </T>
+      )}
+      {demoBanner}
+      {account.notice && (
+        <T color={C.danger} size={14} accessibilityLiveRegion="polite">
+          {account.notice}
+        </T>
+      )}
+      {status}
+      {desktop ? (
+        <View style={styles.columns}>
+          <View style={styles.toolsColumn}>
+            <AskCard onPress={() => onTool('agent')} disabled={busy} />
+            <ToolGroups onTool={onTool} disabled={busy} desktop />
+          </View>
+          <View style={styles.accountColumn}>
+            {access}
+            {overview}
+          </View>
+        </View>
+      ) : (
+        <>
+          {access}
+          <AskCard onPress={() => onTool('agent')} disabled={busy} />
+          {overview}
+          <ToolGroups onTool={onTool} disabled={busy} />
+        </>
+      )}
+    </View>
+  );
 }
 
-export function HomeDashboard({ account, onConsultor, onTool, onConnection, onGuide, onDemo, desktop = false }) {
-  const balances = <>
-    <BalanceCard {...account} />
-    <BalanceError error={account.error} onRefresh={account.onRefresh} />
-  </>;
+export function HomeDashboard({ account, onConsultor, onTool, onConnection, onDemo, desktop = false }) {
+  const balances = (
+    <>
+      <BalanceCard {...account} />
+      <BalanceError error={account.error} onRefresh={account.onRefresh} />
+    </>
+  );
   const linked = account.connected || account.demo;
-  const connection = <View style={styles.access}>
-    <ScreenIntro icon="connection" title={account.demo ? 'Cuenta de ejemplo' : account.connected ? 'Tu cuenta está conectada' : 'Conectá tu cuenta de belo'}>
-      {account.demo ? 'Estás usando datos ficticios.' : account.connected ? 'Consultá los movimientos y saldos de tu cuenta.'
-        : 'Vinculá belo para consultar tu saldo y preparar operaciones.'}
-    </ScreenIntro>
-    <Button onPress={linked ? () => onTool('receive') : onConnection}>
-      {linked ? 'Ingresar dinero' : 'Conectar con belo'}
-    </Button>
-    {!linked && !account.loading && <Button tone="ghost" small onPress={onDemo}>Explorar con datos de ejemplo</Button>}
-  </View>;
-  const shortcuts = <View style={styles.section}>
-    <View style={styles.horizontal}>
-      <T size={16} weight="bold" accessibilityRole="header">Atajos</T>
-      <Pressable accessibilityRole="button" accessibilityLabel="Ver todas las herramientas" onPress={onConsultor}
-        style={({ pressed, focused }) => [styles.iconButton, styles.inline, pressed && styles.pressed, focused && focusRing]}>
-        <T size={14} color={C.green} weight="bold">Ver todas</T>
-        <Glyph name="next" size={14} color={C.green} />
-      </Pressable>
+  const connection = (
+    <View style={styles.access}>
+      <ScreenIntro
+        icon="connection"
+        title={
+          account.demo
+            ? 'Cuenta de ejemplo'
+            : account.connected
+              ? 'Tu cuenta está conectada'
+              : 'Conectá tu cuenta de belo'
+        }
+      >
+        {account.demo
+          ? 'Estás usando datos ficticios.'
+          : account.connected
+            ? 'Consultá los movimientos y saldos de tu cuenta.'
+            : 'Vinculá belo para consultar tu saldo y preparar operaciones.'}
+      </ScreenIntro>
+      <Button onPress={linked ? () => onTool('receive') : onConnection}>
+        {linked ? 'Ingresar dinero' : 'Conectar con belo'}
+      </Button>
+      {!linked && !account.loading && (
+        <Button tone="ghost" small onPress={onDemo}>
+          Explorar con datos de ejemplo
+        </Button>
+      )}
     </View>
-    <View style={!desktop && styles.homeShortcutPanel}>
-      <ShortcutGrid tools={homeShortcuts} onTool={onTool} desktop={desktop} />
-    </View>
-  </View>;
-  return <View style={styles.screen}>
-    {desktop ? <>
-      <ScreenHeading title="Cuenta" desktop onBack={null} />
-      <View style={styles.columns}>
-        <View style={styles.toolsColumn}>{balances}{shortcuts}</View>
-        <View style={styles.accountColumn}>{connection}<HowItWorks /></View>
+  );
+  const shortcuts = (
+    <View style={styles.section}>
+      <View style={styles.horizontal}>
+        <T size={16} weight="bold" accessibilityRole="header">
+          Atajos
+        </T>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ver todas las herramientas"
+          onPress={onConsultor}
+          style={({ pressed, focused }) => [
+            styles.iconButton,
+            styles.inline,
+            pressed && styles.pressed,
+            focused && focusRing,
+          ]}
+        >
+          <T size={14} color={C.green} weight="bold">
+            Ver todas
+          </T>
+          <Glyph name="next" size={14} color={C.green} />
+        </Pressable>
       </View>
-    </> : <>
-      <View style={styles.homeHeader}>
-        <View style={styles.inline}>
-          <View style={styles.praxisMark} accessible={false}><T size={23} weight="bold">P</T></View>
-          <View>
-            <T color={C.green} size={12} weight="bold">Praxis</T>
-            <T accessibilityRole="header" weight="bold" size={24}>Cuenta</T>
+      <View style={!desktop && styles.homeShortcutPanel}>
+        <ShortcutGrid tools={homeShortcuts} onTool={onTool} desktop={desktop} />
+      </View>
+    </View>
+  );
+  return (
+    <View style={styles.screen}>
+      {desktop ? (
+        <>
+          <ScreenHeading title="Cuenta" desktop onBack={null} />
+          <View style={styles.columns}>
+            <View style={styles.toolsColumn}>
+              {balances}
+              {shortcuts}
+            </View>
+            <View style={styles.accountColumn}>
+              {connection}
+              <HowItWorks />
+            </View>
           </View>
-        </View>
-      </View>
-      {balances}
-      {connection}
-      {shortcuts}
-      <HowItWorks />
-    </>}
-  </View>;
+        </>
+      ) : (
+        <>
+          <View style={styles.homeHeader}>
+            <View style={styles.inline}>
+              <View style={styles.praxisMark} accessible={false}>
+                <T size={23} weight="bold">
+                  P
+                </T>
+              </View>
+              <View>
+                <T color={C.green} size={12} weight="bold">
+                  Praxis
+                </T>
+                <T accessibilityRole="header" weight="bold" size={24}>
+                  Cuenta
+                </T>
+              </View>
+            </View>
+          </View>
+          {balances}
+          {connection}
+          {shortcuts}
+          <HowItWorks />
+        </>
+      )}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -381,71 +721,225 @@ const styles = StyleSheet.create({
   lede: { marginTop: -12 },
   busySlot: { position: 'absolute', right: 0, top: 0 },
   desktopBusySlot: { bottom: 0, justifyContent: 'center' },
-  busyPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 3,
-    borderRadius: 16, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
-  intro: { backgroundColor: C.surface, borderRadius: 14, padding: 17, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  busyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 16,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.line,
+  },
+  intro: {
+    backgroundColor: C.surface,
+    borderRadius: 14,
+    padding: 17,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
   introCopy: { flex: 1, gap: 6 },
   introImage: { width: 72, height: 72 },
-  balanceCard: { borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.surface, paddingVertical: 8, paddingHorizontal: 16 },
+  balanceCard: {
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 14,
+    backgroundColor: C.surface,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
   horizontal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   amount: { flex: 1, fontVariant: ['tabular-nums'], letterSpacing: -1 },
   amountRow: { minHeight: 48 },
   alignStart: { alignSelf: 'flex-start' },
   currencyPicker: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  currencyMark: { height: 39, width: 39, borderRadius: 20, backgroundColor: '#30403B', overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
+  currencyMark: {
+    height: 39,
+    width: 39,
+    borderRadius: 20,
+    backgroundColor: '#30403B',
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   markSmall: { height: 19, width: 19, borderRadius: 10 },
   flagStripe: { flex: 1, alignSelf: 'stretch' },
-  currencyOptions: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.line, flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 7 },
+  currencyOptions: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: C.line,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingTop: 7,
+  },
   currencyOption: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 7, minHeight: 44 },
   section: { gap: 7 },
   sectionLabel: { marginHorizontal: 15, letterSpacing: 3, textTransform: 'uppercase' },
-  borderedCard: { borderRadius: 13, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, overflow: 'hidden' },
-  yieldRow: { backgroundColor: '#373737', minHeight: 44, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  accountRow: { minHeight: 72, paddingHorizontal: 15, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  borderedCard: {
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: C.line,
+    backgroundColor: C.surface,
+    overflow: 'hidden',
+  },
+  yieldRow: {
+    backgroundColor: '#373737',
+    minHeight: 44,
+    paddingHorizontal: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  accountRow: {
+    minHeight: 72,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
   assetDetails: { gap: 2 },
   access: { gap: 9, backgroundColor: C.surface, borderRadius: 16, padding: 12 },
   groups: { gap: 20 },
-  mobileGroups: { marginHorizontal: -4, borderRadius: 24, backgroundColor: C.surface, paddingVertical: 18, paddingHorizontal: 6, gap: 18 },
+  mobileGroups: {
+    marginHorizontal: -4,
+    borderRadius: 24,
+    backgroundColor: C.surface,
+    paddingVertical: 18,
+    paddingHorizontal: 6,
+    gap: 18,
+  },
   group: { gap: 10 },
   groupLabel: { marginHorizontal: 10, letterSpacing: 2, textTransform: 'uppercase' },
   shortcutGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
-  homeShortcutPanel: { marginHorizontal: -4, borderRadius: 24, backgroundColor: C.surface, paddingVertical: 16, paddingHorizontal: 6 },
-  shortcut: { flexBasis: '25%', minWidth: 0, paddingHorizontal: 3, paddingVertical: 4, alignItems: 'center', gap: 7, borderRadius: 14 },
+  homeShortcutPanel: {
+    marginHorizontal: -4,
+    borderRadius: 24,
+    backgroundColor: C.surface,
+    paddingVertical: 16,
+    paddingHorizontal: 6,
+  },
+  shortcut: {
+    flexBasis: '25%',
+    minWidth: 0,
+    paddingHorizontal: 3,
+    paddingVertical: 4,
+    alignItems: 'center',
+    gap: 7,
+    borderRadius: 14,
+  },
   mobileShortcutHover: { backgroundColor: C.soft },
-  shortcutTile: { height: 62, width: 62, maxWidth: '98%', borderWidth: 1, borderColor: C.line, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1D1D1D' },
+  shortcutTile: {
+    height: 62,
+    width: 62,
+    maxWidth: '98%',
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1D1D1D',
+  },
   shortcutImage: { width: '86%', height: '86%' },
   shortcutLabel: { textAlign: 'center', lineHeight: 16 },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },
   toolsColumn: { flex: 1.65, minWidth: 0, gap: 22 },
   accountColumn: { flex: 1, minWidth: 0, gap: 14 },
   desktopShortcutGrid: { gap: 10 },
-  desktopShortcut: { flexBasis: '22%', flexGrow: 1, minWidth: 0, minHeight: 112, justifyContent: 'center',
-    padding: 10, gap: 8, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
+  desktopShortcut: {
+    flexBasis: '22%',
+    flexGrow: 1,
+    minWidth: 0,
+    minHeight: 112,
+    justifyContent: 'center',
+    padding: 10,
+    gap: 8,
+    borderRadius: 14,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.line,
+  },
   shortcutHover: { borderColor: C.mintLine, backgroundColor: '#2A3430' },
   shortcutPlaceholder: { opacity: 0, borderWidth: 0 },
   desktopShortcutTile: { borderWidth: 0, backgroundColor: 'transparent', width: 52, height: 52 },
   desktopShortcutLabel: { textAlign: 'center' },
   disabled: { opacity: 0.5 },
-  ask: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, paddingRight: 16, borderRadius: 18,
-    backgroundColor: '#221B33', borderWidth: 1, borderColor: '#3E2F66' },
+  ask: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 14,
+    paddingRight: 16,
+    borderRadius: 18,
+    backgroundColor: '#221B33',
+    borderWidth: 1,
+    borderColor: '#3E2F66',
+  },
   askHover: { borderColor: C.violet },
   askImage: { width: 56, height: 56 },
   askCopy: { flex: 1, minWidth: 0, gap: 3 },
-  askArrow: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.mint, alignItems: 'center', justifyContent: 'center' },
-  demoBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, paddingLeft: 16, borderRadius: 14,
-    backgroundColor: '#221B33', borderWidth: 1, borderColor: '#3E2F66' },
+  askArrow: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: C.mint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  demoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    paddingLeft: 16,
+    borderRadius: 14,
+    backgroundColor: '#221B33',
+    borderWidth: 1,
+    borderColor: '#3E2F66',
+  },
   demoCopy: { flex: 1, minWidth: 0, gap: 2 },
   balanceEmpty: { paddingVertical: 16, gap: 6 },
   steps: { gap: 8 },
   desktopSteps: { flexDirection: 'row' },
-  step: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', padding: 14, borderRadius: 14, backgroundColor: C.surface },
+  step: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'flex-start',
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: C.surface,
+  },
   desktopStep: { flex: 1 },
-  stepNumber: { width: 26, height: 26, borderRadius: 13, backgroundColor: C.mint, alignItems: 'center', justifyContent: 'center' },
+  stepNumber: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: C.mint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   stepCopy: { flex: 1, minWidth: 0, gap: 2 },
   homeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  praxisMark: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' },
-  help: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
+  praxisMark: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: C.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  help: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: C.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   inlineError: { gap: 5, alignItems: 'flex-start' },
   pressed: { opacity: 0.66 },
 });
