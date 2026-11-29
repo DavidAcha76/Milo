@@ -433,6 +433,7 @@ export default function BeloWorkspace({
       ) : (
         <ScreenHeading
           title={toolTitle(tab)}
+          icon={tab}
           eyebrow="Consultor"
           onBack={onReturnToOrigin || (() => openTab('dashboard'))}
           disabled={busy}

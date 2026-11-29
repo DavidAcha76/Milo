@@ -4,7 +4,7 @@ Milo se conecta a tu cuenta de belo para ayudarte a ver tu plata, cobrar, pagar 
 
 ## Antes de empezar
 
-La app tiene cuatro pestañas. En el teléfono están abajo y en la computadora, a la izquierda.
+La app tiene cuatro pestañas. En el teléfono están abajo y en la computadora, arriba.
 
 | Pestaña | Para qué sirve |
 |---|---|
@@ -15,7 +15,7 @@ La app tiene cuatro pestañas. En el teléfono están abajo y en la computadora,
 
 ### Probar sin cuenta
 
-En **Cuenta**, tocá **Explorar con datos de ejemplo**. En esa misma pestaña vas a ver una cuenta inventada con 1.000 USDC y sus últimos movimientos. Tocá un movimiento para ver el comprobante. También podés ver las alcancías desde **Cuenta** o abrir sus metas desde **Consultor**, donde un cartel violeta identifica la demo. Para terminar la prueba, tocá **Salir de la demo** en Cuenta o **Salir** en Consultor.
+En **Cuenta**, tocá **Probar la demo**. En esa misma pestaña vas a ver una cuenta inventada con 1.000 USDC y sus últimos movimientos. Tocá un movimiento para ver el comprobante. También podés ver las alcancías desde **Cuenta** o abrir sus metas desde **Consultor**, donde un cartel violeta identifica la demo. Para terminar la prueba, tocá **Salir de la demo** en Cuenta o **Salir** en Consultor.
 
 ### Conectar tu cuenta de belo
 
@@ -47,11 +47,11 @@ Mientras Milo espera una respuesta importante (una cotización o una aprobación
 
 ## El consultor
 
-El consultor responde preguntas sobre tu cuenta y te lleva a la herramienta indicada. Escribí en **Preguntale al consultor**, en la pestaña **Consultor**. Tocá la tarjeta para ocultar la consulta o volver a mostrarla.
+El consultor responde preguntas sobre tu cuenta y te lleva a la herramienta indicada. En la pestaña **Consultor**, tocá **Preguntale al consultor** para abrir la consulta.
 
 ### Cómo preguntarle
 
-Escribí tu pregunta y tocá **Consultar** o presioná **Enter**. En **Ver todas las herramientas** también podés buscar por nombre o elegir una categoría.
+Escribí tu pregunta y tocá **Consultar** o presioná **Enter**. En **Herramientas** también podés buscar por nombre o elegir una categoría.
 
 Probá con una de estas preguntas:
 
@@ -115,9 +115,9 @@ Para todo lo demás, el consultor te explica en una frase qué podés hacer y te
 
 ## Herramientas
 
-En **Consultor**, tocá **Ver todas las herramientas** para verlas agrupadas por lo que querés hacer.
+Desde **Cuenta**, elegí una tarjeta en **Explorar por categoría** para abrir sus herramientas en el Consultor. Podés cambiar de categoría ahí mismo o buscar en todo el catálogo.
 
-### Cobrar y consultar
+### Cobros
 
 **Recibir cripto.** Elegí la moneda y la red que va a usar quien te envía. Milo muestra la dirección y un código QR para escanear. Podés agregar el importe que esperás, compartir los datos o copiar solo la dirección. Con **Verificar si llegó** buscás el depósito en tus movimientos. Siempre confirmá con quien te envía que use la misma red: si se equivoca de red, el dinero puede perderse.
 
@@ -127,7 +127,7 @@ En **Consultor**, tocá **Ver todas las herramientas** para verlas agrupadas por
 
 **Consultar mi saldo.** Muestra cuánto tenés disponible en cada moneda y, si belo lo informa, cuánto te rindió este mes.
 
-### Pagar y enviar
+### Pagos y envíos
 
 **Pagar con belo.** Elegí **Transferencia** o **Pix o QR Pix**.
 - **Transferencia.** Buscá un contacto guardado en belo o escribí el destino: un usuario de belo, un CVU, CBU o alias, o una dirección cripto. **Comparar redes y límites** muestra las vías disponibles, sus comisiones y los montos mínimos.
@@ -141,7 +141,7 @@ Después seguís los pasos de [Cómo funciona un pago](#cómo-funciona-un-pago).
 
 **Remesas.** Pensado para cuando recibís plata para enviar a tu familia. Elegí el aporte que llegó, decí cuánto querés quedarte y a quién va el resto (un pago anterior o un destino nuevo). La cotización muestra cuánto te queda después.
 
-### Planificar
+### Planes y metas
 
 **Metas y alcancías.** Creá una meta de ahorro o de capital para invertir, con un monto y una fecha opcional. Podés seguir su avance con una alcancía de belo o con tu saldo. Si no sabés cuánto apartar, **Sugerir una primera meta** mira tus gastos esenciales y te propone un monto. También podés ver cuánto rindió cada alcancía. Para mover plata dentro o fuera de una alcancía tenés que usar belo.
 
@@ -152,7 +152,7 @@ Después seguís los pasos de [Cómo funciona un pago](#cómo-funciona-un-pago).
 
 **Perfiles.** Contale a Milo cómo cobrás: estudio, sueldo con comisiones, sueldo por objetivos, tienda o fondo de la empresa. Cuando llega un ingreso, Milo te sugiere cómo repartirlo entre gastos, reservas y metas.
 
-### Revisar
+### Actividad
 
 **Revisar mis movimientos.** Elegí un período o buscá por nombre, referencia o hash. En **Más filtros** podés limitar la búsqueda por moneda o importe. **Ver resumen del período** muestra las entradas, salidas y comisiones. Al abrir un comprobante podés ponerle una categoría (alimentación, transporte, trabajo…) y pedir que Milo la recuerde para esa persona o comercio.
 

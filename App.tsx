@@ -13,7 +13,7 @@ import BeloWorkspace from './src/BeloWorkspace';
 import ConnectionPage from './src/ConnectionPage';
 import ErrorBoundary from './src/ErrorBoundary';
 import GuidePage from './src/GuidePage';
-import PraxisNavigation, { PraxisTabBar, type Page } from './src/PraxisNavigation';
+import PraxisNavigation, { type Page } from './src/PraxisNavigation';
 import { ConsultorDashboard, HomeDashboard, toolTitle } from './src/belo/PraxisDashboard';
 import {
   backToOrigin,
@@ -43,7 +43,6 @@ function PraxisScreen() {
   const [route, setRoute] = useState<Route>(() => readRoute() as Route);
   const [workspaceEntry, setWorkspaceEntry] = useState(0);
   const [demo, setDemo] = useState(false);
-  const [toolsExpanded, setToolsExpanded] = useState(false);
   const [catalog, setCatalog] = useState({ query: '', group: '' });
   const [currency, setCurrency] = useState('');
   const [hidden, setHidden] = useState(false);
@@ -223,11 +222,6 @@ function PraxisScreen() {
         backLabel={originLabel ? 'Volver a ' + originLabel : 'Volver al consultor'}
         catalog={catalog}
         onCatalogChange={setCatalog}
-        initialToolsExpanded={toolsExpanded}
-        onToolsExpandedChange={(expanded) => {
-          setToolsExpanded(expanded);
-          if (expanded) requestAnimationFrame(toTop);
-        }}
         onDemo={() => {
           setDemo(true);
           toTop();
@@ -240,19 +234,21 @@ function PraxisScreen() {
     );
   }
 
+  const navigation = (
+    <PraxisNavigation
+      page={page}
+      onPage={show}
+      connected={account.connected}
+      demo={account.demo}
+      loading={connection.loadingSession}
+      desktop={desktop}
+    />
+  );
   return (
     <SafeAreaView style={styles.safe} edges={desktop ? undefined : ['top', 'left', 'right']}>
       <StatusBar style="light" />
-      <View style={[styles.shell, desktop && styles.desktopShell]}>
-        {desktop && (
-          <PraxisNavigation
-            page={page}
-            onPage={show}
-            connected={account.connected}
-            demo={account.demo}
-            loading={connection.loadingSession}
-          />
-        )}
+      <View style={styles.shell}>
+        {desktop && navigation}
         <ScrollContext.Provider value={scrollContext}>
           <ScrollView
             ref={scroll}
@@ -277,8 +273,8 @@ function PraxisScreen() {
                 {page === 'home' && (
                   <HomeDashboard
                     account={account}
-                    onConsultor={() => {
-                      setToolsExpanded(true);
+                    onConsultor={(group: string) => {
+                      setCatalog({ query: '', group });
                       consultor();
                     }}
                     desktop={desktop}
@@ -327,15 +323,7 @@ function PraxisScreen() {
             </View>
           </ScrollView>
         </ScrollContext.Provider>
-        {!desktop && (
-          <PraxisTabBar
-            page={page}
-            onPage={show}
-            connected={account.connected}
-            demo={account.demo}
-            loading={connection.loadingSession}
-          />
-        )}
+        {!desktop && navigation}
       </View>
     </SafeAreaView>
   );
@@ -352,11 +340,10 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: C.paper },
   shell: { flex: 1, minHeight: 0 },
-  desktopShell: { flexDirection: 'row' },
   main: { flex: 1, minWidth: 0 },
   scroll: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 36, alignItems: 'center' },
-  desktopScroll: { paddingHorizontal: 36, paddingTop: 30, paddingBottom: 48 },
-  page: { width: '100%', maxWidth: 460, gap: 15 },
-  desktopPage: { maxWidth: 1360, gap: 22 },
-  desktopConnection: { maxWidth: 760, alignSelf: 'flex-start' },
+  desktopScroll: { paddingHorizontal: 36, paddingTop: 26, paddingBottom: 48 },
+  page: { width: '100%', maxWidth: 640, gap: 15 },
+  desktopPage: { maxWidth: 1256, gap: 22 },
+  desktopConnection: { maxWidth: 760 },
 });

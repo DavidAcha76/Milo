@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View, type PressableStateCallbackType } from 'react-native';
-import { Glyph, ScreenHeading, ScreenIntro } from './belo/PraxisDashboard';
+import { Glyph, ScreenHeading, ScreenIntro, ToolArt } from './belo/PraxisDashboard';
 import { SafetyGuide } from './belo/SafetySteps';
 import { Button, C, T, card, focusRing } from './ui';
 
@@ -39,7 +39,7 @@ export default function GuidePage({
         Elegí una tarea para abrirla en el consultor de Milo.
       </ScreenIntro>
       <View style={[styles.cards, desktop && styles.desktopCards]}>
-        {guide.map(([tool, title, description, pix], index) => (
+        {guide.map(([tool, title, description, pix]) => (
           <Pressable
             key={title}
             accessibilityRole="button"
@@ -59,11 +59,7 @@ export default function GuidePage({
             ]}
           >
             <View style={styles.title}>
-              <View style={styles.number}>
-                <T size={12} weight="bold" color={C.green}>
-                  {index + 1}
-                </T>
-              </View>
+              <ToolArt name={pix ? 'split' : tool} size={40} />
               <T accessibilityRole="header" size={15} weight="bold" style={styles.titleText}>
                 {title}
               </T>
@@ -92,13 +88,5 @@ const styles = StyleSheet.create({
   desktopCard: { flexBasis: '48%', flexGrow: 1, padding: 20 },
   title: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   titleText: { flex: 1 },
-  number: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: C.mintSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   action: { alignSelf: 'flex-start', minWidth: 240 },
 });

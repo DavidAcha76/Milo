@@ -1,185 +1,135 @@
 import { Pressable, StyleSheet, View, type PressableStateCallbackType } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Glyph } from './belo/PraxisDashboard';
+import { BrandMark, Glyph } from './belo/PraxisDashboard';
 import { C, T, focusRing } from './ui';
 
 const pages = [
   { id: 'home', label: 'Cuenta', icon: 'home' },
   { id: 'consultor', label: 'Consultor', icon: 'grid' },
   { id: 'connection', label: 'Conexión', icon: 'connection' },
-  { id: 'guide', label: 'Guía', icon: 'help' },
+  { id: 'guide', label: 'Guía', icon: 'book' },
 ] as const;
 
 export type Page = (typeof pages)[number]['id'];
 type WebState = PressableStateCallbackType & { hovered?: boolean; focused?: boolean };
-
 type Props = {
   page: Page;
   onPage: (page: Page) => void;
   connected: boolean;
   demo: boolean;
   loading: boolean;
+  desktop: boolean;
 };
 
-function statusLabel({ loading, connected, demo }: Pick<Props, 'loading' | 'connected' | 'demo'>) {
-  return loading ? 'Cargando' : connected ? 'Conectada' : demo ? 'Demo activa' : 'Sin conectar';
-}
-
-export function PraxisTabBar({ page, onPage, connected, demo }: Props) {
+export default function PraxisNavigation({ page, onPage, connected, demo, loading, desktop }: Props) {
   const insets = useSafeAreaInsets();
+  const status = loading ? 'Cargando' : connected ? 'Conectada' : demo ? 'Demo activa' : 'Sin conectar';
   return (
-    <View
-      accessibilityRole="tablist"
-      accessibilityLabel="Navegación principal"
-      style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 6) }]}
-    >
-      {pages.map(({ id, label, icon }) => {
-        const selected = id === page;
-        const flagged = id === 'connection' && !connected && !demo;
-        return (
-          <Pressable
-            key={id}
-            accessibilityRole="tab"
-            accessibilityState={{ selected }}
-            accessibilityLabel={flagged ? label + ', cuenta sin conectar' : label}
-            onPress={() => onPage(id)}
-            style={({ pressed, focused }: WebState) => [
-              styles.bottomTab,
-              pressed && styles.pressed,
-              focused && focusRing,
-            ]}
-          >
-            <View style={[styles.bottomIcon, selected && styles.bottomIconSelected]}>
-              <Glyph name={icon} size={21} color={selected ? C.green : C.muted} />
-              {flagged && <View style={styles.badge} />}
-            </View>
-            <T size={11} color={selected ? C.green : C.muted} weight={selected ? 'bold' : 'regular'}>
-              {label}
+    <View style={desktop ? styles.header : [styles.dock, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <View style={desktop ? styles.headerInner : undefined}>
+        {desktop && (
+          <View style={styles.brand}>
+            <BrandMark />
+            <T size={24} weight="bold" style={styles.wordmark}>
+              Milo
             </T>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-export default function PraxisNavigation({ page, onPage, connected, demo, loading }: Props) {
-  return (
-    <View style={styles.sidebar}>
-      <View style={styles.brand}>
-        <View style={styles.mark} accessible={false}>
-          <T weight="bold" size={21}>
-            M
-          </T>
+          </View>
+        )}
+        <View accessibilityRole="tablist" accessibilityLabel="Navegación principal" style={styles.track}>
+          {pages.map(({ id, label, icon }) => {
+            const selected = id === page;
+            return (
+              <Pressable
+                key={id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                accessibilityLabel={id === 'connection' ? label + ', ' + status : label}
+                onPress={() => onPage(id)}
+                style={({ pressed, hovered, focused }: WebState) => [
+                  styles.tab,
+                  desktop ? styles.wideTab : styles.touchTab,
+                  selected && styles.active,
+                  hovered && !selected && styles.hover,
+                  pressed && styles.pressed,
+                  focused && focusRing,
+                ]}
+              >
+                <View>
+                  <Glyph name={icon} size={desktop ? 18 : 21} color={selected ? C.green : C.muted} />
+                  {!desktop && id === 'connection' && !connected && !demo && !loading && <View style={styles.badge} />}
+                </View>
+                <T size={desktop ? 14 : 11} weight={selected ? 'bold' : 'medium'} color={selected ? C.green : C.muted}>
+                  {label}
+                </T>
+              </Pressable>
+            );
+          })}
         </View>
-        <T weight="bold" size={23}>
-          Milo
-        </T>
-      </View>
-      <View accessibilityRole="tablist" accessibilityLabel="Navegación principal" style={styles.nav}>
-        {pages.map(({ id, label, icon }) => {
-          const selected = id === page;
-          return (
+        {desktop && (
+          <View style={styles.statusSlot}>
             <Pressable
-              key={id}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              onPress={() => onPage(id)}
+              accessibilityRole="button"
+              accessibilityLabel={'Cuenta belo, ' + status}
+              onPress={() => onPage('connection')}
               style={({ pressed, hovered, focused }: WebState) => [
-                styles.tab,
-                hovered && !selected && styles.hovered,
+                styles.status,
+                hovered && styles.hover,
                 pressed && styles.pressed,
-                selected && styles.selected,
                 focused && focusRing,
               ]}
             >
-              <Glyph name={icon} color={selected ? C.green : C.muted} />
-              <T color={selected ? C.green : C.ink} weight={selected ? 'bold' : 'regular'} size={14}>
-                {label}
+              <View style={[styles.dot, { backgroundColor: connected ? C.green : demo ? C.violet : C.faint }]} />
+              <T size={13} color={C.muted} accessibilityLiveRegion="polite">
+                belo · {status}
               </T>
+              <Glyph name="next" size={13} color={C.faint} />
             </Pressable>
-          );
-        })}
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={'Cuenta belo, ' + statusLabel({ loading, connected, demo })}
-        onPress={() => onPage('connection')}
-        style={({ pressed, hovered, focused }: WebState) => [
-          styles.status,
-          hovered && styles.statusHover,
-          pressed && styles.pressed,
-          focused && focusRing,
-        ]}
-      >
-        <View style={[styles.dot, (connected || demo) && styles.dotActive]} />
-        <View style={styles.statusText}>
-          <T weight="bold" size={13}>
-            Cuenta belo
-          </T>
-          <T color={C.muted} size={12} accessibilityLiveRegion="polite">
-            {statusLabel({ loading, connected, demo })}
-          </T>
-        </View>
-        {!connected && !demo && !loading && (
-          <T size={12} weight="bold" color={C.green}>
-            Conectar
-          </T>
+          </View>
         )}
-      </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  sidebar: { width: 218, padding: 16, gap: 30, backgroundColor: C.chrome, borderRightWidth: 1, borderColor: C.line },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 6, marginTop: 10 },
-  mark: {
-    width: 39,
-    height: 39,
-    borderRadius: 13,
-    backgroundColor: C.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  nav: { gap: 5, flex: 1 },
-  tab: { minHeight: 46, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 11 },
-  hovered: { backgroundColor: C.surface },
-  pressed: { opacity: 0.72 },
-  selected: { backgroundColor: C.mintSoft },
-  status: {
+  header: { backgroundColor: C.chrome, borderBottomWidth: 1, borderColor: C.line, paddingHorizontal: 36 },
+  headerInner: {
+    width: '100%',
+    maxWidth: 1256,
+    alignSelf: 'center',
+    minHeight: 76,
     flexDirection: 'row',
-    gap: 9,
     alignItems: 'center',
+    gap: 24,
+  },
+  brand: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 11 },
+  wordmark: { letterSpacing: -1 },
+  track: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    padding: 4,
+    gap: 3,
+    borderRadius: 19,
+    backgroundColor: '#141416',
+    borderColor: C.line,
     borderWidth: 1,
-    borderColor: C.line,
-    borderRadius: 12,
-    padding: 11,
   },
-  statusHover: { borderColor: C.mintLine },
-  statusText: { flex: 1, gap: 2 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.faint },
-  dotActive: { backgroundColor: C.green },
-  tabBar: {
+  tab: { alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  wideTab: { minHeight: 44, paddingHorizontal: 18, flexDirection: 'row', gap: 8 },
+  touchTab: { flex: 1, minWidth: 0, minHeight: 48, gap: 1 },
+  active: { backgroundColor: C.mintSoft },
+  hover: { backgroundColor: C.surface },
+  pressed: { opacity: 0.74 },
+  dock: { backgroundColor: C.paper, paddingHorizontal: 10, paddingTop: 5 },
+  statusSlot: { flex: 1, alignItems: 'flex-end' },
+  status: {
+    minHeight: 44,
+    borderRadius: 14,
+    paddingHorizontal: 10,
     flexDirection: 'row',
-    backgroundColor: C.chrome,
-    borderTopWidth: 1,
-    borderColor: C.line,
-    paddingTop: 6,
-    paddingHorizontal: 6,
+    gap: 8,
+    alignItems: 'center',
   },
-  bottomTab: { flex: 1, minHeight: 54, alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 12 },
-  bottomIcon: { width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  bottomIconSelected: { backgroundColor: C.mintSoft },
-  badge: {
-    position: 'absolute',
-    top: 4,
-    right: 12,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: C.danger,
-    borderWidth: 1.5,
-    borderColor: C.chrome,
-  },
+  badge: { position: 'absolute', top: 0, right: -3, height: 7, width: 7, borderRadius: 4, backgroundColor: C.danger },
+  dot: { width: 7, height: 7, borderRadius: 4 },
 });

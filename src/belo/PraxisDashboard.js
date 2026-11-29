@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Button, C, T, focusRing } from '../ui';
 import { CAPABILITIES } from '../../shared/belo-consultor.mjs';
 import { currencyCode, decimalMinor, displayAmount, fromMinor, summarize } from '../../shared/belo-finance.mjs';
 import { codeOf } from './Goals';
 import { moneyText } from './MovementViews';
-import { Choices, Entry, statusText } from './components';
+import { statusText } from './components';
 
 const illustrations = {
   agent: require('../../assets/consultor/agent.png'),
@@ -32,13 +32,56 @@ const illustrations = {
 };
 
 const toolGroups = [
-  { title: 'Cobrar y consultar', tools: ['receive', 'verify', 'split', 'balances'] },
-  { title: 'Pagar y enviar', tools: ['pay', 'repeat', 'swap', 'remittance'] },
-  { title: 'Planificar', tools: ['goals', 'cash', 'projects', 'profiles'] },
-  { title: 'Revisar', tools: ['review', 'pending', 'month', 'log'] },
-  { title: 'Ajustes', tools: ['rules', 'preferences'] },
+  {
+    id: 'cobros',
+    title: 'Cobros',
+    detail: 'Depósitos, cobros y saldos',
+    icon: 'receive',
+    color: C.green,
+    tint: '#233B32',
+    tools: ['receive', 'verify', 'split', 'balances'],
+  },
+  {
+    id: 'pagos',
+    title: 'Pagos y envíos',
+    detail: 'Transferencias, Pix y cambio',
+    icon: 'send',
+    color: '#BDA7FF',
+    tint: '#342A49',
+    tools: ['pay', 'repeat', 'swap', 'remittance'],
+  },
+  {
+    id: 'planes',
+    title: 'Planes y metas',
+    detail: 'Ahorro, proyectos y reservas',
+    icon: 'flag',
+    color: '#FFCA87',
+    tint: '#403329',
+    tools: ['goals', 'cash', 'projects', 'profiles'],
+  },
+  {
+    id: 'actividad',
+    title: 'Actividad',
+    detail: 'Movimientos y pendientes',
+    icon: 'activity',
+    color: '#94CDFF',
+    tint: '#223745',
+    tools: ['review', 'pending', 'month', 'log'],
+  },
+  {
+    id: 'ajustes',
+    title: 'Ajustes',
+    detail: 'Reglas y preferencias',
+    icon: 'sliders',
+    color: '#F4AACB',
+    tint: '#402B36',
+    tools: ['rules', 'preferences'],
+  },
 ];
 const homeShortcuts = ['receive', 'verify', 'pay', 'review'];
+const quickGroup = { id: '', title: 'Atajos', icon: 'bolt', color: C.green, tint: C.mintSoft, tools: homeShortcuts };
+const catalogGroups = [quickGroup, ...toolGroups];
+const shortcutLabels = { receive: 'Recibir cripto', verify: 'Verificar cobro', pay: 'Pagar', review: 'Movimientos' };
 const toolKeywords = {
   receive: 'depósito dirección billetera',
   verify: 'acreditación ingreso',
@@ -51,9 +94,9 @@ const toolKeywords = {
 };
 
 const steps = [
-  ['Consultá', 'Milo lee tus saldos y movimientos de belo.'],
-  ['Prepará', 'Cotizá un pago o una conversión y revisá los costos.'],
-  ['Aprobá en belo', 'Nada sale de tu cuenta sin tu aprobación en belo.'],
+  ['eye', 'Consultá', 'Milo lee tus saldos y movimientos de belo.'],
+  ['sliders', 'Prepará', 'Cotizá un pago o una conversión y revisá los costos.'],
+  ['lock', 'Aprobá en belo', 'Nada sale de tu cuenta sin tu aprobación en belo.'],
 ];
 
 const currencyNames = {
@@ -78,30 +121,41 @@ const flags = {
 
 export const toolTitle = (tool) => (tool === 'agent' ? 'Preguntale al consultor' : CAPABILITIES[tool]?.title);
 
+const paths = {
+  back: 'm14 5-7 7 7 7',
+  next: 'm9 5 7 7-7 7',
+  down: 'm5 9 7 7 7-7',
+  trend: 'm3 17 6-6 4 4 7-8m-5 0h5v5',
+  eye: 'M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12Z',
+  hidden:
+    'M3 3l18 18M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 10 6.5 10 6.5a17 17 0 0 1-3.3 3.7M6.1 7.5A16 16 0 0 0 2 12s4 6.5 10 6.5c1.3 0 2.5-.3 3.6-.8',
+  vault: 'M4 10a7 7 0 0 1 7-5h2l3-2v3l2 2h3v5h-2a7 7 0 0 1-2 3v3h-3v-2H9v2H6v-3a6 6 0 0 1-2-6Zm0 0H2V8m8 0h3',
+  help: 'M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1-1 2.2m0 3h.01',
+  home: 'm3 11 9-8 9 8v9h-6v-6H9v6H3z',
+  grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  connection: 'M8 8V3m8 5V3M6 8h12v3a6 6 0 0 1-6 6 6 6 0 0 1-6-6zm6 9v4',
+  chat: 'M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  book: 'M12 6c-2-2-6-2.5-9-1.5v14c3-1 7-1 9 1 2-2 6-2 9-1v-14C18 3.5 14 4 12 6Zm0 0v13',
+  receive: 'M12 3v11m-4-4 4 4 4-4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5',
+  send: 'm3 10 17-7a1 1 0 0 1 1 1l-6 17-4-8-8-3Zm8 3 9-9',
+  flag: 'M5 21V4m0 1c5-4 9 3 15-1l-2 5 2 4c-6 4-10-3-15 1',
+  activity: 'M4 19h16M6 15V9m6 6V4m6 11v-5',
+  sliders: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z',
+  bolt: 'm13 2-9 12h7l-1 8 10-13h-8l1-7Z',
+  search: 'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
+  close: 'm6 6 12 12M18 6 6 18',
+  diagonal: 'M6 18 18 6M6 6h12v12',
+  milo: 'M3 17V8q0-3 3-1l6 7 6-7q3-2 3 1v9',
+};
 export function Glyph({ name, size = 20, color = C.ink }) {
-  const paths = {
-    back: 'm14 5-7 7 7 7',
-    next: 'm9 5 7 7-7 7',
-    down: 'm5 9 7 7 7-7',
-    trend: 'm3 17 6-6 4 4 7-8m-5 0h5v5',
-    eye: 'M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12Z',
-    hidden:
-      'M3 3l18 18M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 10 6.5 10 6.5a17 17 0 0 1-3.3 3.7M6.1 7.5A16 16 0 0 0 2 12s4 6.5 10 6.5c1.3 0 2.5-.3 3.6-.8',
-    vault: 'M4 10a7 7 0 0 1 7-5h2l3-2v3l2 2h3v5h-2a7 7 0 0 1-2 3v3h-3v-2H9v2H6v-3a6 6 0 0 1-2-6Zm0 0H2V8m8 0h3',
-    help: 'M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1-1 2.2m0 3h.01',
-    home: 'm3 11 9-8 9 8v9h-6v-6H9v6H3z',
-    grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
-    connection: 'M8 8V3m8 5V3M6 8h12v3a6 6 0 0 1-6 6 6 6 0 0 1-6-6zm6 9v4',
-    chat: 'M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5',
-    lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
-  };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
       <Path
         d={paths[name]}
         fill="none"
         stroke={color}
-        strokeWidth={name === 'back' ? 2.5 : 1.65}
+        strokeWidth={name === 'milo' ? 3.5 : name === 'back' ? 2.5 : 1.75}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -111,9 +165,24 @@ export function Glyph({ name, size = 20, color = C.ink }) {
   );
 }
 
-/** @param {{ title: string, onBack?: (() => void) | null, backLabel?: string, disabled?: boolean, desktop?: boolean, eyebrow?: string | null, activity?: string | null }} props */
+export function BrandMark() {
+  return (
+    <View style={styles.praxisMark} accessible={false}>
+      <Glyph name="milo" size={26} color="#FFF" />
+    </View>
+  );
+}
+
+export function ToolArt({ name, size = 44 }) {
+  return (
+    <Image source={illustrations[name]} style={{ width: size, height: size }} resizeMode="contain" accessible={false} />
+  );
+}
+
+/** @param {{ title: string, icon?: string | null, onBack?: (() => void) | null, backLabel?: string, disabled?: boolean, desktop?: boolean, eyebrow?: string | null, activity?: string | null }} props */
 export function ScreenHeading({
   title,
+  icon = null,
   onBack,
   backLabel = 'Volver a Cuenta',
   disabled = false,
@@ -140,6 +209,7 @@ export function ScreenHeading({
           <Glyph name="back" size={22} />
         </Pressable>
       )}
+      {icon && <ToolArt name={icon} size={desktop ? 46 : 34} />}
       <View style={styles.headingText}>
         {eyebrow ? (
           <T size={12} weight="bold" color={C.green}>
@@ -178,12 +248,10 @@ function HowItWorks({ desktop }) {
         </T>
       </View>
       <View style={[styles.steps, desktop && styles.desktopSteps]}>
-        {steps.map(([title, text], index) => (
+        {steps.map(([icon, title, text]) => (
           <View key={title} style={[styles.step, desktop && styles.desktopStep]}>
-            <View style={styles.stepNumber}>
-              <T size={13} weight="bold" color={C.darkInk}>
-                {index + 1}
-              </T>
+            <View style={styles.stepIcon}>
+              <Glyph name={icon} size={20} color={C.green} />
             </View>
             <View style={styles.stepCopy}>
               <T size={14} weight="bold">
@@ -271,9 +339,12 @@ function BalanceCard({
   const formatted = valid ? displayAmount(fromMinor(amounts.reduce((sum, amount) => sum + amount, available))) : '—';
   const currencies = [...new Set(balances.map((item) => currencyCode(codeOf(item))).filter(Boolean))];
   return (
-    <View style={styles.balanceCard}>
+    <View style={[styles.balanceCard, !total && styles.featuredBalance]}>
       <View style={styles.horizontal}>
-        <T color={C.muted}>{includeVaults && valid ? 'Saldo total' : 'Saldo disponible'}</T>
+        <View style={styles.inline}>
+          {!total && <ToolArt name="balances" size={34} />}
+          <T color={C.muted}>{includeVaults && valid ? 'Saldo total' : 'Saldo disponible'}</T>
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={'Moneda del saldo: ' + (currencyNames[currency] ?? currency)}
@@ -346,120 +417,164 @@ function BalanceError({ error, onRefresh }) {
   ) : null;
 }
 
-function Shortcut({ tool, onTool, disabled, desktop }) {
+function ShortcutGrid({ tools, onTool, disabled = false, quick = false }) {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 400 || fontScale > 1.3;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={toolTitle(tool)}
-      disabled={disabled}
-      onPress={() => onTool(tool)}
-      style={({ pressed, hovered, focused }) => [
-        styles.shortcut,
-        desktop && styles.desktopShortcut,
-        hovered && !disabled && (desktop ? styles.shortcutHover : styles.mobileShortcutHover),
-        pressed && styles.pressed,
-        focused && focusRing,
-        disabled && styles.disabled,
-      ]}
-    >
-      <View style={[styles.shortcutTile, desktop && styles.desktopShortcutTile]}>
-        <Image source={illustrations[tool]} style={styles.shortcutImage} resizeMode="contain" accessible={false} />
-      </View>
-      <T
-        size={desktop ? 13 : 12}
-        color={C.ink}
-        weight="medium"
-        style={desktop ? styles.desktopShortcutLabel : styles.shortcutLabel}
-      >
-        {toolTitle(tool)}
-      </T>
-    </Pressable>
-  );
-}
-
-function ShortcutGrid({ tools, onTool, disabled, desktop = false }) {
-  return (
-    <View style={[styles.shortcutGrid, desktop && styles.desktopShortcutGrid]}>
+    <View style={styles.tileGrid}>
       {tools.map((tool) => (
-        <Shortcut key={tool} tool={tool} onTool={onTool} disabled={disabled} desktop={desktop} />
+        <View key={tool} style={styles.halfCell}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={toolTitle(tool)}
+            accessibilityState={{ disabled }}
+            disabled={disabled}
+            onPress={() => onTool(tool)}
+            style={({ pressed, hovered, focused }) => [
+              styles.shortcut,
+              stacked && styles.stackedShortcut,
+              hovered && styles.shortcutHover,
+              pressed && styles.pressed,
+              focused && focusRing,
+              disabled && styles.disabled,
+            ]}
+          >
+            <ToolArt name={tool} size={quick ? 38 : 44} />
+            <T size={quick ? 14 : 15} weight="medium" style={stacked ? styles.centerText : styles.headingText}>
+              {quick ? shortcutLabels[tool] : toolTitle(tool)}
+            </T>
+          </Pressable>
+        </View>
       ))}
-      {desktop &&
-        Array.from({ length: (4 - (tools.length % 4)) % 4 }, (_, i) => (
-          <View key={'gap' + i} style={[styles.desktopShortcut, styles.shortcutPlaceholder]} />
-        ))}
     </View>
   );
 }
 
-function ToolGroups({ onTool, disabled, desktop, expanded, onExpand, catalog, onCatalogChange }) {
-  const { query } = catalog;
-  const group = catalog.group || toolGroups[0].title;
-  const words = searchWords(query).split(' ').filter(Boolean);
-  const visible = !expanded
-    ? [{ title: 'Atajos', tools: homeShortcuts }]
-    : !words.length
-      ? toolGroups.filter(({ title }) => title === group)
-      : toolGroups
-          .map(({ title, tools }) => ({
-            title,
-            tools: tools.filter((id) => {
-              const text = searchWords([title, toolTitle(id), CAPABILITIES[id].prompt, toolKeywords[id]].join(' '));
-              return words.every((word) => text.includes(word));
-            }),
-          }))
-          .filter(({ tools }) => tools.length);
+function CategoryGrid({ onSelect, selected, desktop }) {
+  const filtering = selected !== undefined;
+  const groups = filtering ? catalogGroups : toolGroups;
   return (
-    <View style={[styles.groups, !desktop && styles.mobileGroups]}>
-      {expanded && (
-        <View style={styles.catalogControls}>
-          <View style={styles.horizontal}>
-            <T size={16} weight="bold" accessibilityRole="header">
-              Herramientas
-            </T>
-            <Button small tone="ghost" onPress={() => onExpand(false)}>
-              Volver a atajos
-            </Button>
+    <View style={styles.tileGrid}>
+      {groups.map(({ id, title, detail, icon, color, tint }, index) => {
+        const active = selected === id;
+        const wide = !desktop && !filtering && index === groups.length - 1;
+        return (
+          <View
+            key={id}
+            style={[styles.cell, filtering ? styles.third : desktop ? styles.fifth : styles.half, wide && styles.full]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={title}
+              accessibilityState={filtering ? { selected: active } : undefined}
+              aria-pressed={filtering ? active : undefined}
+              onPress={() => onSelect(id)}
+              style={({ pressed, hovered, focused }) => [
+                styles.category,
+                filtering && styles.filter,
+                wide && styles.wideCategory,
+                (active || hovered) && { borderColor: color, backgroundColor: tint },
+                pressed && styles.pressed,
+                focused && focusRing,
+              ]}
+            >
+              <View style={[styles.categorySymbol, { backgroundColor: tint }, filtering && styles.filterSymbol]}>
+                <Glyph name={icon} color={color} size={filtering ? 22 : 25} />
+              </View>
+              <View style={[styles.categoryCopy, wide && styles.headingText]}>
+                <T
+                  size={filtering ? 13 : 16}
+                  weight="bold"
+                  color={active ? color : C.ink}
+                  style={filtering && styles.centerText}
+                >
+                  {title}
+                </T>
+                {!filtering && (
+                  <T size={13} color={C.muted}>
+                    {detail}
+                  </T>
+                )}
+              </View>
+              {!filtering && (
+                <View style={wide ? undefined : styles.cornerArrow}>
+                  <Glyph name="next" size={15} color={C.faint} />
+                </View>
+              )}
+            </Pressable>
           </View>
-          <Entry
-            label="Buscar herramienta"
-            value={query}
-            onChange={(value) => onCatalogChange({ ...catalog, query: value })}
-            placeholder="Nombre o tarea, por ejemplo «Pix»"
-          />
-          {!words.length && (
-            <Choices
-              items={toolGroups.map(({ title }) => [title, title])}
-              value={group}
-              onChange={(value) => onCatalogChange({ ...catalog, group: value })}
-            />
-          )}
-          {!!words.length && (
-            <View style={styles.horizontal}>
-              <T size={13} color={C.muted} accessibilityLiveRegion="polite" style={styles.headingText}>
-                {visible.length
-                  ? 'Coincidencias: ' + visible.reduce((count, item) => count + item.tools.length, 0)
-                  : 'Sin coincidencias.'}
-              </T>
-              <Button small tone="outline" onPress={() => onCatalogChange({ ...catalog, query: '' })}>
-                Limpiar búsqueda
-              </Button>
-            </View>
-          )}
-        </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function ToolGroups({ onTool, disabled, desktop, catalog, onCatalogChange }) {
+  const { query, group } = catalog;
+  const selected = catalogGroups.find(({ id }) => id === group) ?? quickGroup;
+  const words = searchWords(query).split(' ').filter(Boolean);
+  const visible = words.length
+    ? toolGroups
+        .map((section) => ({
+          ...section,
+          tools: section.tools.filter((id) => {
+            const text = searchWords(
+              [section.title, toolTitle(id), CAPABILITIES[id].prompt, toolKeywords[id]].join(' '),
+            );
+            return words.every((word) => text.includes(word));
+          }),
+        }))
+        .filter(({ tools }) => tools.length)
+    : [selected];
+  return (
+    <View style={styles.catalog}>
+      <T size={20} weight="bold" accessibilityRole="header">
+        Herramientas
+      </T>
+      <View style={styles.search}>
+        <Glyph name="search" size={18} color={C.muted} />
+        <TextInput
+          accessibilityLabel="Buscar herramienta"
+          value={query}
+          onChangeText={(value) => onCatalogChange({ ...catalog, query: value })}
+          placeholder="Buscar por herramienta o tarea"
+          placeholderTextColor={C.faint}
+          autoCapitalize="none"
+          returnKeyType="search"
+          style={styles.searchInput}
+        />
+        {!!query && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Limpiar búsqueda"
+            onPress={() => onCatalogChange({ ...catalog, query: '' })}
+            style={({ focused, pressed }) => [styles.iconButton, focused && focusRing, pressed && styles.pressed]}
+          >
+            <Glyph name="close" size={18} />
+          </Pressable>
+        )}
+      </View>
+      {words.length === 0 ? (
+        <CategoryGrid
+          selected={selected.id}
+          onSelect={(id) => onCatalogChange({ group: id, query: '' })}
+          desktop={desktop}
+        />
+      ) : (
+        <T size={14} color={C.muted} accessibilityLiveRegion="polite">
+          {visible.length
+            ? 'Coincidencias: ' + visible.reduce((count, section) => count + section.tools.length, 0)
+            : 'Sin coincidencias. Probá con otra palabra.'}
+        </T>
       )}
       {visible.map(({ title, tools }) => (
-        <View key={title} style={styles.group}>
-          <T size={11} color={C.muted} weight="bold" style={styles.groupLabel} accessibilityRole="header">
+        <View key={title} style={styles.toolSection}>
+          <T size={16} weight="bold" accessibilityRole="header">
             {title}
           </T>
-          <ShortcutGrid tools={tools} onTool={onTool} disabled={disabled} desktop={desktop} />
+          <ShortcutGrid tools={tools} onTool={onTool} disabled={disabled} />
         </View>
       ))}
-      {!expanded && (
-        <Button small tone="outline" onPress={() => onExpand(true)}>
-          Ver todas las herramientas
-        </Button>
-      )}
     </View>
   );
 }
@@ -505,7 +620,7 @@ function AskCard({ onPress, disabled, expanded }) {
   );
 }
 
-/** @param {{ status?: import('react').ReactNode, consultation?: import('react').ReactNode, activity?: string | null, initialToolsExpanded?: boolean, onToolsExpandedChange?: (expanded: boolean) => void, desktop?: boolean, [prop: string]: any }} props */
+/** @param {{ status?: import('react').ReactNode, consultation?: import('react').ReactNode, activity?: string | null, desktop?: boolean, [prop: string]: any }} props */
 export function ConsultorDashboard({
   account,
   onTool,
@@ -520,26 +635,12 @@ export function ConsultorDashboard({
   status = null,
   activity = null,
   consultation = null,
-  initialToolsExpanded = false,
-  onToolsExpandedChange,
   catalog,
   onCatalogChange,
 }) {
-  const [asking, setAsking] = useState(true);
-  const [expanded, setExpanded] = useState(initialToolsExpanded);
+  const [asking, setAsking] = useState(false);
   const groups = (
-    <ToolGroups
-      onTool={onTool}
-      disabled={busy}
-      desktop={desktop}
-      expanded={expanded}
-      catalog={catalog}
-      onCatalogChange={onCatalogChange}
-      onExpand={(value) => {
-        setExpanded(value);
-        onToolsExpandedChange?.(value);
-      }}
-    />
+    <ToolGroups onTool={onTool} disabled={busy} desktop={desktop} catalog={catalog} onCatalogChange={onCatalogChange} />
   );
   const { currency, balances, vaults, hidden, loading, connected, demo } = account;
   const balance = balances.find((item) => currencyCode(codeOf(item)) === currency);
@@ -674,6 +775,7 @@ export function ConsultorDashboard({
     <View style={styles.screen}>
       <ScreenHeading
         title={gated ? toolTitle(requested) : 'Consultor'}
+        icon={gated ? requested : null}
         eyebrow={gated ? 'Consultor' : desktop ? null : 'Milo'}
         onBack={gated ? onBack : null}
         backLabel={backLabel}
@@ -696,23 +798,19 @@ export function ConsultorDashboard({
         access
       ) : desktop ? (
         <View style={styles.columns}>
-          <View style={styles.toolsColumn}>
-            {expanded && groups}
-            {ask}
-            {!expanded && groups}
-          </View>
+          <View style={styles.toolsColumn}>{groups}</View>
           <View style={styles.accountColumn}>
+            {ask}
             {access}
-            {overview}
+            {(connected || demo) && overview}
           </View>
         </View>
       ) : (
         <>
-          {expanded && groups}
-          {access}
           {ask}
-          {overview}
-          {!expanded && groups}
+          {groups}
+          {access}
+          {(connected || demo) && overview}
         </>
       )}
     </View>
@@ -929,14 +1027,29 @@ export function HomeDashboard({ account, onConsultor, onTool, onConnection, onDe
   const weekly = <WeeklyActivity account={account} onTool={onTool} />;
   const savings = <SavingsOverview account={account} onTool={onTool} />;
   const onboarding = (
-    <View style={styles.access}>
-      <ScreenIntro icon="connection" title="Conectá tu cuenta de belo">
-        Consultá tus saldos, seguí tus cobros y prepará pagos desde Milo.
-      </ScreenIntro>
-      <Button onPress={onConnection}>Conectar con belo</Button>
-      <Button tone="outline" small onPress={onDemo}>
-        Explorar con datos de ejemplo
-      </Button>
+    <View style={[styles.welcome, desktop && styles.welcomeDesktop]}>
+      <View pointerEvents="none" style={styles.orbitOuter}>
+        <View style={styles.orbitInner} />
+      </View>
+      <View style={styles.welcomeTop}>
+        <View style={styles.welcomeCopy}>
+          <T size={desktop ? 28 : 22} weight="bold" accessibilityRole="header" style={styles.welcomeTitle}>
+            Conectá tu cuenta de belo
+          </T>
+          <T size={14} color="#D9D0E7">
+            Consultá tus saldos, seguí tus cobros y prepará pagos desde Milo.
+          </T>
+        </View>
+        <ToolArt name="connection" size={desktop ? 90 : 66} />
+      </View>
+      <View style={styles.welcomeActions}>
+        <Button small onPress={onConnection}>
+          Conectar con belo
+        </Button>
+        <Button small tone="outline" onPress={onDemo}>
+          Probar la demo
+        </Button>
+      </View>
     </View>
   );
   const accountStatus = account.demo ? (
@@ -968,15 +1081,15 @@ export function HomeDashboard({ account, onConsultor, onTool, onConnection, onDe
     </Pressable>
   ) : null;
   const shortcuts = (
-    <View style={styles.section}>
+    <View style={styles.quickPanel}>
       <View style={styles.horizontal}>
-        <T size={16} weight="bold" accessibilityRole="header">
-          {linked ? 'Operaciones frecuentes' : 'Qué podés hacer'}
+        <T size={18} weight="bold" accessibilityRole="header">
+          Accesos rápidos
         </T>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Ver todas las herramientas"
-          onPress={onConsultor}
+          accessibilityLabel="Explorar las herramientas del consultor"
+          onPress={() => onConsultor('')}
           style={({ pressed, focused }) => [
             styles.iconButton,
             styles.inline,
@@ -984,87 +1097,72 @@ export function HomeDashboard({ account, onConsultor, onTool, onConnection, onDe
             focused && focusRing,
           ]}
         >
-          <T size={14} color={C.green} weight="bold">
-            Ver todas
+          <T size={13} color={C.green} weight="bold">
+            Explorar
           </T>
-          <Glyph name="next" size={14} color={C.green} />
+          <Glyph name="diagonal" size={15} color={C.green} />
         </Pressable>
       </View>
-      <View style={!desktop && styles.homeShortcutPanel}>
-        <ShortcutGrid tools={homeShortcuts} onTool={onTool} desktop={desktop} />
-      </View>
+      <ShortcutGrid tools={homeShortcuts} onTool={onTool} quick />
     </View>
   );
   return (
     <View style={styles.screen}>
       <View style={styles.homeHeader}>
-        {desktop ? (
-          <ScreenHeading title="Cuenta" desktop onBack={null} />
-        ) : (
-          <View style={styles.inline}>
-            <View style={styles.praxisMark} accessible={false}>
-              <T size={23} weight="bold">
-                M
-              </T>
-            </View>
-            <View>
-              <T color={C.green} size={12} weight="bold">
+        <View style={styles.inline}>
+          {!desktop && <BrandMark />}
+          <View>
+            {!desktop && (
+              <T size={12} color={C.green} weight="bold">
                 Milo
               </T>
-              <T accessibilityRole="header" weight="bold" size={24}>
-                Cuenta
-              </T>
-            </View>
+            )}
+            <T size={desktop ? 30 : 24} weight="bold" accessibilityRole="header">
+              Cuenta
+            </T>
           </View>
-        )}
+        </View>
         {accountStatus}
       </View>
-      {!linked && account.loading ? (
-        <View style={styles.inline} accessibilityLiveRegion="polite">
-          <ActivityIndicator size="small" color={C.green} />
-          <T size={14} color={C.muted}>
-            Consultando la conexión…
-          </T>
+      <View style={[styles.homePanels, desktop && styles.desktopPanels]}>
+        <View style={desktop && styles.heroColumn}>
+          {linked ? (
+            balances
+          ) : account.loading ? (
+            <View style={styles.inline} accessibilityLiveRegion="polite">
+              <ActivityIndicator size="small" color={C.green} />
+              <T size={14} color={C.muted}>
+                Consultando la conexión…
+              </T>
+            </View>
+          ) : (
+            onboarding
+          )}
         </View>
-      ) : desktop ? (
-        <View style={styles.columns}>
-          <View style={styles.toolsColumn}>
-            {linked ? balances : onboarding}
-            {shortcuts}
-            {linked && recent}
-          </View>
-          <View style={styles.accountColumn}>
-            {linked ? (
-              <>
-                {weekly}
-                {savings}
-              </>
-            ) : (
-              <HowItWorks />
-            )}
+        <View style={desktop && styles.quickColumn}>{shortcuts}</View>
+      </View>
+      <View style={styles.toolSection}>
+        <T size={20} weight="bold" accessibilityRole="header">
+          Explorar por categoría
+        </T>
+        <CategoryGrid onSelect={onConsultor} desktop={desktop} />
+      </View>
+      {linked ? (
+        <View style={[styles.homePanels, desktop && styles.desktopPanels]}>
+          <View style={desktop && styles.heroColumn}>{recent}</View>
+          <View style={[styles.summaryColumn, desktop && styles.quickColumn]}>
+            {weekly}
+            {savings}
           </View>
         </View>
       ) : (
-        <>
-          {linked ? balances : onboarding}
-          {shortcuts}
-          {linked ? (
-            <>
-              {recent}
-              {weekly}
-              {savings}
-            </>
-          ) : (
-            <HowItWorks />
-          )}
-        </>
+        <HowItWorks desktop={desktop} />
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  catalogControls: { gap: 9, paddingHorizontal: 8 },
   weekCard: { gap: 12, padding: 16 },
   weekRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' },
   recentAmount: { flexShrink: 1, maxWidth: '46%' },
@@ -1107,6 +1205,16 @@ const styles = StyleSheet.create({
     backgroundColor: C.surface,
     paddingVertical: 8,
     paddingHorizontal: 16,
+  },
+  featuredBalance: {
+    flexGrow: 1,
+    minHeight: 128,
+    padding: 20,
+    paddingVertical: 16,
+    borderRadius: 20,
+    borderColor: '#38564B',
+    backgroundColor: '#20312B',
+    justifyContent: 'space-between',
   },
   horizontal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 9 },
@@ -1162,69 +1270,121 @@ const styles = StyleSheet.create({
   },
   assetDetails: { gap: 2 },
   access: { gap: 9, backgroundColor: C.surface, borderRadius: 16, padding: 12 },
-  groups: { gap: 20 },
-  mobileGroups: {
-    marginHorizontal: -4,
-    borderRadius: 24,
-    backgroundColor: C.surface,
-    paddingVertical: 18,
-    paddingHorizontal: 6,
-    gap: 18,
-  },
-  group: { gap: 10 },
-  groupLabel: { marginHorizontal: 10, letterSpacing: 2, textTransform: 'uppercase' },
-  shortcutGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
-  homeShortcutPanel: {
-    marginHorizontal: -4,
-    borderRadius: 24,
-    backgroundColor: C.surface,
-    paddingVertical: 16,
-    paddingHorizontal: 6,
-  },
-  shortcut: {
-    flexBasis: '25%',
-    minWidth: 0,
-    paddingHorizontal: 3,
-    paddingVertical: 4,
+  catalog: { gap: 16, padding: 16, borderWidth: 1, borderColor: C.line, borderRadius: 22, backgroundColor: C.chrome },
+  search: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    borderRadius: 14,
-  },
-  mobileShortcutHover: { backgroundColor: C.soft },
-  shortcutTile: {
-    height: 62,
-    width: 62,
-    maxWidth: '98%',
+    gap: 10,
+    paddingLeft: 14,
     borderWidth: 1,
     borderColor: C.line,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#1D1D1D',
+    borderRadius: 13,
+    backgroundColor: C.paper,
   },
-  shortcutImage: { width: '86%', height: '86%' },
-  shortcutLabel: { textAlign: 'center', lineHeight: 16 },
-  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },
-  toolsColumn: { flex: 1.65, minWidth: 0, gap: 22 },
-  accountColumn: { flex: 1, minWidth: 0, gap: 14 },
-  desktopShortcutGrid: { gap: 10 },
-  desktopShortcut: {
-    flexBasis: '22%',
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 46,
+    color: C.ink,
+    paddingVertical: 9,
+    paddingRight: 10,
+    fontSize: 15,
+  },
+  tileGrid: { flexDirection: 'row', flexWrap: 'wrap', margin: -4 },
+  cell: { minWidth: 0, padding: 4 },
+  third: { width: '33.333%' },
+  fifth: { width: '20%' },
+  half: { width: '50%' },
+  full: { width: '100%' },
+  halfCell: { minWidth: 0, width: '50%', padding: 4 },
+  toolSection: { gap: 12 },
+  category: {
     flexGrow: 1,
-    minWidth: 0,
-    minHeight: 112,
-    justifyContent: 'center',
-    padding: 10,
-    gap: 8,
-    borderRadius: 14,
     backgroundColor: C.surface,
     borderWidth: 1,
     borderColor: C.line,
+    borderRadius: 18,
+    padding: 15,
+    gap: 14,
   },
-  shortcutHover: { borderColor: C.mintLine, backgroundColor: '#2A3430' },
-  shortcutPlaceholder: { opacity: 0, borderWidth: 0 },
-  desktopShortcutTile: { borderWidth: 0, backgroundColor: 'transparent', width: 52, height: 52 },
-  desktopShortcutLabel: { textAlign: 'center' },
+  categorySymbol: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  categoryCopy: { gap: 2 },
+  cornerArrow: { position: 'absolute', top: 18, right: 12 },
+  wideCategory: { flexDirection: 'row', alignItems: 'center' },
+  filter: { justifyContent: 'center', alignItems: 'center', padding: 7, gap: 4, borderRadius: 14 },
+  filterSymbol: { width: 34, height: 34, borderRadius: 11 },
+  centerText: { textAlign: 'center' },
+  shortcut: {
+    flexGrow: 1,
+    minHeight: 64,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 14,
+    backgroundColor: C.surface,
+  },
+  shortcutHover: { borderColor: C.mintLine, backgroundColor: '#29332F' },
+  stackedShortcut: { flexDirection: 'column', justifyContent: 'center', gap: 4 },
+  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 20 },
+  toolsColumn: { flex: 1.55, minWidth: 0, gap: 16 },
+  accountColumn: { flex: 1, minWidth: 0, gap: 14 },
+  homePanels: { gap: 14 },
+  desktopPanels: { flexDirection: 'row', gap: 16 },
+  heroColumn: { flex: 1.2, minWidth: 0 },
+  quickColumn: { flex: 1, minWidth: 0 },
+  summaryColumn: { gap: 16 },
+  quickPanel: {
+    flexGrow: 1,
+    gap: 6,
+    paddingHorizontal: 15,
+    paddingBottom: 15,
+    paddingTop: 7,
+    backgroundColor: C.chrome,
+    borderColor: C.line,
+    borderWidth: 1,
+    borderRadius: 20,
+  },
+  welcome: {
+    flexGrow: 1,
+    overflow: 'hidden',
+    justifyContent: 'space-between',
+    gap: 20,
+    padding: 18,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#534269',
+    backgroundColor: '#31223F',
+  },
+  welcomeDesktop: { padding: 24 },
+  welcomeTop: { flexDirection: 'row', alignItems: 'center', gap: 16, justifyContent: 'space-between' },
+  welcomeCopy: { flex: 1, minWidth: 0, maxWidth: 400, gap: 6 },
+  welcomeTitle: { letterSpacing: -0.7 },
+  welcomeActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  orbitOuter: {
+    position: 'absolute',
+    right: -100,
+    top: -80,
+    width: 290,
+    height: 290,
+    borderRadius: 145,
+    borderWidth: 1,
+    borderColor: '#513761',
+    backgroundColor: '#382748',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orbitInner: {
+    width: 205,
+    height: 205,
+    borderRadius: 103,
+    borderWidth: 1,
+    borderColor: '#59406C',
+    backgroundColor: '#402D52',
+  },
   disabled: { opacity: 0.5 },
   ask: {
     flexDirection: 'row',
@@ -1272,20 +1432,20 @@ const styles = StyleSheet.create({
     backgroundColor: C.surface,
   },
   desktopStep: { flex: 1 },
-  stepNumber: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: C.mint,
+  stepIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: C.mintSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepCopy: { flex: 1, minWidth: 0, gap: 2 },
   homeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
   praxisMark: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 38,
+    height: 38,
+    borderRadius: 13,
     backgroundColor: C.brand,
     alignItems: 'center',
     justifyContent: 'center',
