@@ -75,15 +75,23 @@ export function checkOperation({ rules, kind, debits, balances, spent = {}, rese
 
 const STATUSES = new Set(['blocked','requested','success','failed','expired']);
 const MAX_DECISIONS = 200;
-const kindText = { pix:'el Pix', transfer:'la transferencia', swap:'la conversión' };
+const kindText = { pix:'el Pix', transfer:'la transferencia' };
 const ruleText = { operation:'operación habilitada', perOperation:'tope por operación', monthly:'presupuesto del mes', keep:'mínimo a conservar' };
+
+// Payments titles a transfer "label · type" and a swap "Conversión A a B"; the log names who or what pair instead.
+function decisionTitle(quote) {
+  if (quote.kind === 'swap') return quote.args?.pairCode ?? quote.title ?? '';
+  if (quote.kind !== 'transfer') return quote.title ?? '';
+  const label = String(quote.title ?? '').split(' · ')[0];
+  return label && label !== quote.args?.addressType ? label : quote.args?.address ?? label;
+}
 
 export function decisionEntry(quote, verdict, status, now = new Date()) {
   const debits = quote.debits.map((debit) => {
     const [code, amount] = amountParts(debit);
     return { currency:currencyCode(code), amount:String(amount ?? '') };
   }).filter((debit) => debit.currency);
-  return { id:quote.id, at:now.toISOString(), kind:quote.kind, title:quote.title ?? '',
+  return { id:quote.id, at:now.toISOString(), kind:quote.kind, title:decisionTitle(quote),
     destination:quote.args?.address ?? quote.args?.pairCode ?? '', debits, checked:verdict.checked,
     reasons:verdict.reasons.map((reason) => reason.message), status };
 }
@@ -125,7 +133,7 @@ export function monthSpent(list, now = new Date()) {
 }
 
 export function describeDecision(entry) {
-  const what = (kindText[entry.kind] ?? 'la operación') + ' a ' + entry.title + ' por ' +
+  const what = (entry.kind === 'swap' ? 'la conversión ' : (kindText[entry.kind] ?? 'la operación') + ' a ') + entry.title + ' por ' +
     entry.debits.map((debit) => debit.amount + ' ' + debit.currency).join(' + ');
   if (entry.status === 'blocked') return ['Praxis bloqueó ' + what + '.', ...entry.reasons].join(' ');
   if (entry.status === 'success') return 'belo completó ' + what + '.';

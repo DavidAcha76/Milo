@@ -154,11 +154,22 @@ test('describeDecision solicitada', () => {
   assert.equal(describeDecision(requested),
     'Solicitaste aprobación en belo para el Pix a Ana por 130 USDC. Reglas comprobadas: operación habilitada, mínimo a conservar.');
   assert.match(describeDecision(entry('q1','requested','1','2026-11-28')), /Reglas comprobadas: solo operación habilitada\.$/);
-  assert.equal(describeDecision({ ...entry('q1','success','1','2026-11-28'), kind:'swap' }), 'belo completó la conversión a Ana por 1 USDC.');
+  assert.equal(describeDecision({ ...entry('q1','failed','1','2026-11-28'), kind:'transfer' }), 'belo rechazó o no completó la transferencia a Ana por 1 USDC.');
 });
 
 test('decisionsFrom descarta basura', () => {
   assert.deepEqual(decisionsFrom({}), []);
   assert.deepEqual(decisionsFrom([null, { id:'a', status:'nope' }]), []);
   assert.equal(decisionsFrom([entry('a','success','1','2026-11-01')]).length, 1);
+});
+
+test('decisionEntry nombra el destino real de transferencias y conversiones', () => {
+  const verdict = { checked:['operation'], reasons:[] };
+  const transfer = (title) => decisionEntry({ id:'t1', kind:'transfer', title, args:{ address:'ana.estudio', addressType:'BELOTAG' },
+    debits:usdc('10') }, verdict, 'success');
+  assert.equal(transfer('BELOTAG').title, 'ana.estudio');
+  assert.equal(transfer('Ana Estudio · BELOTAG').title, 'Ana Estudio');
+  const swap = decisionEntry({ id:'s1', kind:'swap', title:'Conversión ARGt a USDT', args:{ pairCode:'USDT/ARGt' },
+    debits:[{ currency:'ARGt', amount:'1000' }] }, verdict, 'success');
+  assert.equal(describeDecision(swap), 'belo completó la conversión USDT/ARGt por 1000 ARGt.');
 });
