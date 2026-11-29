@@ -63,3 +63,7 @@ Hacer B si el equipo tiene tiempo después de cerrar la demo de punta a punta, y
 2. ¿Quién pone la cuenta del proveedor del modelo y dónde vive la clave?
 3. ¿Alcanza con que funcione en la demo web, o tiene que funcionar también en el teléfono?
 4. ¿Qué texto mostramos para avisar que las preguntas se envían a un proveedor externo?
+
+## Decisión (29 de noviembre de 2026)
+
+El equipo eligió la opción B y, además, que el modelo interprete todas las preguntas del consultor, no solo las del registro. El consultor usa `claude-haiku-5-5` en la web con salida estructurada, valida en el servidor la herramienta, las citas y cada cifra de la respuesta, y vuelve a las palabras clave si el modelo no está disponible, falla o tarda. La app del teléfono sigue con palabras clave. Diseño: `docs/superpowers/specs/2026-11-29-consultor-con-llm-design.md`.
