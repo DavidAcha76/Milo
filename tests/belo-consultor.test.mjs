@@ -142,3 +142,10 @@ test('los importes se muestran con al menos dos decimales sin perder precisión'
   assert.equal(displayAmount('Importe sin confirmar'), 'Importe sin confirmar');
   assert.equal(displayAmount(undefined), undefined);
 });
+
+test('quoteFrom completa el débito de una conversión', () => {
+  const now = Date.parse('2026-11-28T12:00:00Z');
+  const quote = quoteFrom({ data:{ id:'s1', baseAmount:'1', quoteAmount:'1000.00', expiresAt:'2026-11-28T12:05:00Z' } },
+    'swap', { pairCode:'USDT/ARGt', quoteCurrency:'ARGt' }, 'USDT/ARGt', now);
+  assert.deepEqual(quote.debits, [{ currency:'ARGt', amount:'1000.00' }]);
+});

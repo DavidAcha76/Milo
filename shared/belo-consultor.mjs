@@ -148,7 +148,8 @@ export function quoteFrom(response, kind, args, title, now = Date.now()) {
   const data = unwrap(response);
   const expiresAt = data?.expiresAt;
   const amount = kind === 'pix' ? data?.brlAmount : kind === 'transfer' ? data?.amount : data?.baseAmount ?? data?.buyAmount;
-  const debits = Array.isArray(data?.debits) ? data.debits : [];
+  let debits = Array.isArray(data?.debits) ? data.debits : [];
+  if (kind === 'swap' && !debits.length && plainAmount(data?.quoteAmount)) debits = [{ currency:args.quoteCurrency, amount:data.quoteAmount }];
   if (!data || typeof (data.id ?? data.transactionId) !== 'string' || !Number.isFinite(Date.parse(expiresAt)) ||
       Date.parse(expiresAt) <= now || !plainAmount(amount) || (kind === 'pix' && !data.recipientName)) {
     throw new Error('belo no devolvió una cotización que se pueda revisar. Volvé a cotizar.');

@@ -113,9 +113,6 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
     const result = await client.call({ pix:'preview_pix_payout',transfer:'preview_transfer',swap:'preview_swap' }[kind],args);
     const next = quoteFrom(result,kind,args,title);
     if (kind === 'pix') next.title = next.data.recipientName;
-    if(kind==='swap' && !next.debits.length && plainAmount(next.data.quoteAmount)) {
-      next.debits=[{currency:args.quoteCurrency,amount:next.data.quoteAmount}];
-    }
     const protectedAmounts=draft?.sourceCurrency && draft.protectedAmount ? {[draft.sourceCurrency]:draft.protectedAmount} : {};
     if(draft?.planBook && draft.context?.ref.type==='commitment') {
       const current=cashPlan({...draft.planBook,commitments:draft.planBook.commitments.filter((row)=>row.id!==draft.context.ref.id)},balances);
