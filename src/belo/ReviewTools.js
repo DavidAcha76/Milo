@@ -191,7 +191,7 @@ export function Pending({
     <View style={{ gap: 14 }}>
       <Panel title="Pendientes para revisar">
         {(history ? history.truncated : !busy && !loading) && (
-          <Note>El historial de belo está incompleto. Podés consultar las solicitudes guardadas en Praxis.</Note>
+          <Note>El historial de belo está incompleto. Podés consultar las solicitudes guardadas en Milo.</Note>
         )}
         {history &&
           !history.truncated &&
@@ -261,7 +261,7 @@ export function Preferences({ settings, mutate, ready, busy, onForget }) {
   return (
     <Panel
       title="Mis preferencias"
-      hint="Praxis usa tu moneda preferida para una consulta cuando podés elegirla. Podés editarla en cualquier momento."
+      hint="Milo usa tu moneda preferida para una consulta cuando podés elegirla. Podés editarla en cualquier momento."
     >
       <Entry label="Moneda de consulta preferida" value={currency} onChange={setCurrency} placeholder="Ej. USDC" />
       <Entry label="Nota para tus revisiones" value={label} onChange={setLabel} multiline />

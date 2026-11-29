@@ -35,7 +35,7 @@ async function readLocal(key, fallback) {
   try {
     return settingsFrom(JSON.parse(contents));
   } catch {
-    throw new Error('Praxis no pudo leer los planes y límites guardados de esta cuenta.');
+    throw new Error('Milo no pudo leer los planes y límites guardados de esta cuenta.');
   }
 }
 
@@ -109,7 +109,7 @@ export function useSettings({ client, active, onError }) {
         await restoring.current;
         if (!keyRef.current)
           throw new Error(
-            'Praxis todavía no identificó tu cuenta para guardar tus datos. Abrí Recibir cripto para reintentar.',
+            'Milo todavía no identificó tu cuenta para guardar tus datos. Abrí Recibir cripto para reintentar.',
           );
         return writeRemote(update);
       });
@@ -121,7 +121,7 @@ export function useSettings({ client, active, onError }) {
       const key = keyRef.current;
       if (confirmation && client.live && !key) {
         throw new Error(
-          'Praxis todavía no identificó tu cuenta para leer tus reglas. Abrí Recibir cripto para reintentar.',
+          'Milo todavía no identificó tu cuenta para leer tus reglas. Abrí Recibir cripto para reintentar.',
         );
       }
       const current = await readLocal(key, settingsRef.current);

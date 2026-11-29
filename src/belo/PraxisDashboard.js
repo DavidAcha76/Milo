@@ -3,8 +3,10 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-nat
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Button, C, T, focusRing } from '../ui';
 import { CAPABILITIES } from '../../shared/belo-consultor.mjs';
-import { currencyCode, decimalMinor, displayAmount, fromMinor } from '../../shared/belo-finance.mjs';
+import { currencyCode, decimalMinor, displayAmount, fromMinor, summarize } from '../../shared/belo-finance.mjs';
 import { codeOf } from './Goals';
+import { moneyText } from './MovementViews';
+import { Choices, Entry, statusText } from './components';
 
 const illustrations = {
   agent: require('../../assets/consultor/agent.png'),
@@ -37,9 +39,19 @@ const toolGroups = [
   { title: 'Ajustes', tools: ['rules', 'preferences'] },
 ];
 const homeShortcuts = ['receive', 'verify', 'pay', 'review'];
+const toolKeywords = {
+  receive: 'depósito dirección billetera',
+  verify: 'acreditación ingreso',
+  review: 'historial comprobantes',
+  pay: 'transferencia retiro alias',
+  swap: 'conversión cambio',
+  goals: 'ahorro',
+  cash: 'planificación vencimientos compromisos',
+  preferences: 'configuración',
+};
 
 const steps = [
-  ['Consultá', 'Praxis lee tus saldos y movimientos de belo.'],
+  ['Consultá', 'Milo lee tus saldos y movimientos de belo.'],
   ['Prepará', 'Cotizá un pago o una conversión y revisá los costos.'],
   ['Aprobá en belo', 'Nada sale de tu cuenta sin tu aprobación en belo.'],
 ];
@@ -379,10 +391,63 @@ function ShortcutGrid({ tools, onTool, disabled, desktop = false }) {
   );
 }
 
-function ToolGroups({ onTool, disabled, desktop }) {
+function ToolGroups({ onTool, disabled, desktop, expanded, onExpand, catalog, onCatalogChange }) {
+  const { query } = catalog;
+  const group = catalog.group || toolGroups[0].title;
+  const words = searchWords(query).split(' ').filter(Boolean);
+  const visible = !expanded
+    ? [{ title: 'Atajos', tools: homeShortcuts }]
+    : !words.length
+      ? toolGroups.filter(({ title }) => title === group)
+      : toolGroups
+          .map(({ title, tools }) => ({
+            title,
+            tools: tools.filter((id) => {
+              const text = searchWords([title, toolTitle(id), CAPABILITIES[id].prompt, toolKeywords[id]].join(' '));
+              return words.every((word) => text.includes(word));
+            }),
+          }))
+          .filter(({ tools }) => tools.length);
   return (
     <View style={[styles.groups, !desktop && styles.mobileGroups]}>
-      {toolGroups.map(({ title, tools }) => (
+      {expanded && (
+        <View style={styles.catalogControls}>
+          <View style={styles.horizontal}>
+            <T size={16} weight="bold" accessibilityRole="header">
+              Herramientas
+            </T>
+            <Button small tone="ghost" onPress={() => onExpand(false)}>
+              Volver a atajos
+            </Button>
+          </View>
+          <Entry
+            label="Buscar herramienta"
+            value={query}
+            onChange={(value) => onCatalogChange({ ...catalog, query: value })}
+            placeholder="Nombre o tarea, por ejemplo «Pix»"
+          />
+          {!words.length && (
+            <Choices
+              items={toolGroups.map(({ title }) => [title, title])}
+              value={group}
+              onChange={(value) => onCatalogChange({ ...catalog, group: value })}
+            />
+          )}
+          {!!words.length && (
+            <View style={styles.horizontal}>
+              <T size={13} color={C.muted} accessibilityLiveRegion="polite" style={styles.headingText}>
+                {visible.length
+                  ? 'Coincidencias: ' + visible.reduce((count, item) => count + item.tools.length, 0)
+                  : 'Sin coincidencias.'}
+              </T>
+              <Button small tone="outline" onPress={() => onCatalogChange({ ...catalog, query: '' })}>
+                Limpiar búsqueda
+              </Button>
+            </View>
+          )}
+        </View>
+      )}
+      {visible.map(({ title, tools }) => (
         <View key={title} style={styles.group}>
           <T size={11} color={C.muted} weight="bold" style={styles.groupLabel} accessibilityRole="header">
             {title}
@@ -390,15 +455,30 @@ function ToolGroups({ onTool, disabled, desktop }) {
           <ShortcutGrid tools={tools} onTool={onTool} disabled={disabled} desktop={desktop} />
         </View>
       ))}
+      {!expanded && (
+        <Button small tone="outline" onPress={() => onExpand(true)}>
+          Ver todas las herramientas
+        </Button>
+      )}
     </View>
   );
 }
 
-function AskCard({ onPress, disabled }) {
+function searchWords(value) {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function AskCard({ onPress, disabled, expanded }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Preguntale al consultor"
+      accessibilityLabel={expanded ? 'Ocultar consulta' : 'Preguntale al consultor'}
+      accessibilityState={expanded == null ? undefined : { expanded }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed, hovered, focused }) => [
@@ -425,7 +505,7 @@ function AskCard({ onPress, disabled }) {
   );
 }
 
-/** @param {{ status?: import('react').ReactNode, activity?: string | null, desktop?: boolean, [prop: string]: any }} props */
+/** @param {{ status?: import('react').ReactNode, consultation?: import('react').ReactNode, activity?: string | null, initialToolsExpanded?: boolean, onToolsExpandedChange?: (expanded: boolean) => void, desktop?: boolean, [prop: string]: any }} props */
 export function ConsultorDashboard({
   account,
   onTool,
@@ -434,19 +514,42 @@ export function ConsultorDashboard({
   onExitDemo,
   busy,
   requested,
-  onAccessLayout,
+  onBack,
+  backLabel = 'Volver al consultor',
   desktop = false,
   status = null,
   activity = null,
+  consultation = null,
+  initialToolsExpanded = false,
+  onToolsExpandedChange,
+  catalog,
+  onCatalogChange,
 }) {
+  const [asking, setAsking] = useState(true);
+  const [expanded, setExpanded] = useState(initialToolsExpanded);
+  const groups = (
+    <ToolGroups
+      onTool={onTool}
+      disabled={busy}
+      desktop={desktop}
+      expanded={expanded}
+      catalog={catalog}
+      onCatalogChange={onCatalogChange}
+      onExpand={(value) => {
+        setExpanded(value);
+        onToolsExpandedChange?.(value);
+      }}
+    />
+  );
   const { currency, balances, vaults, hidden, loading, connected, demo } = account;
   const balance = balances.find((item) => currencyCode(codeOf(item)) === currency);
   const earned = balance?.earned?.month;
+  const gated = !connected && !demo && !!requested;
   const access = !connected && !demo && !loading && (
-    <View style={styles.access} onLayout={(event) => onAccessLayout(event.nativeEvent.layout.y)}>
-      {requested && (
-        <T size={14} weight="bold">
-          {toolTitle(requested)}
+    <View style={styles.access}>
+      {gated && (
+        <T size={14} color={C.muted}>
+          Conectá tu cuenta o probá con datos de ejemplo para continuar.
         </T>
       )}
       <Button onPress={onConnect}>Conectar mi cuenta de belo</Button>
@@ -454,6 +557,16 @@ export function ConsultorDashboard({
         Probar con datos de ejemplo
       </Button>
     </View>
+  );
+  const ask = (
+    <>
+      <AskCard
+        onPress={consultation ? () => setAsking(!asking) : () => onTool('agent')}
+        expanded={consultation ? asking : undefined}
+        disabled={busy}
+      />
+      {asking && consultation}
+    </>
   );
   const overview = (
     <>
@@ -560,13 +673,14 @@ export function ConsultorDashboard({
   return (
     <View style={styles.screen}>
       <ScreenHeading
-        title="Consultor"
-        eyebrow={desktop ? null : 'Praxis'}
-        onBack={null}
+        title={gated ? toolTitle(requested) : 'Consultor'}
+        eyebrow={gated ? 'Consultor' : desktop ? null : 'Milo'}
+        onBack={gated ? onBack : null}
+        backLabel={backLabel}
         desktop={desktop}
         activity={activity ?? (busy ? 'Cargando…' : null)}
       />
-      {!demo && (
+      {!demo && !gated && (
         <T color={C.muted} size={14} style={styles.lede}>
           Consultá tu cuenta y prepará las operaciones que después aprobás en belo.
         </T>
@@ -578,11 +692,14 @@ export function ConsultorDashboard({
         </T>
       )}
       {status}
-      {desktop ? (
+      {gated ? (
+        access
+      ) : desktop ? (
         <View style={styles.columns}>
           <View style={styles.toolsColumn}>
-            <AskCard onPress={() => onTool('agent')} disabled={busy} />
-            <ToolGroups onTool={onTool} disabled={busy} desktop />
+            {expanded && groups}
+            {ask}
+            {!expanded && groups}
           </View>
           <View style={styles.accountColumn}>
             {access}
@@ -591,12 +708,211 @@ export function ConsultorDashboard({
         </View>
       ) : (
         <>
+          {expanded && groups}
           {access}
-          <AskCard onPress={() => onTool('agent')} disabled={busy} />
+          {ask}
           {overview}
-          <ToolGroups onTool={onTool} disabled={busy} />
+          {!expanded && groups}
         </>
       )}
+    </View>
+  );
+}
+
+function HistoryStatus({ account }) {
+  if (account.movementsLoading)
+    return (
+      <T size={14} color={C.muted} accessibilityLiveRegion="polite">
+        Consultando movimientos…
+      </T>
+    );
+  return (
+    <View style={styles.inlineError}>
+      <T size={14} color={C.danger} accessibilityLiveRegion="polite">
+        No pudimos consultar los movimientos.
+      </T>
+      <Button small tone="outline" onPress={account.onRefreshMovements}>
+        Reintentar
+      </Button>
+    </View>
+  );
+}
+
+function RecentActivity({ account, onTool }) {
+  const { movements, movementsLoading, movementsError, movementsTruncated, hidden } = account;
+  const recent = [...movements].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)).slice(0, 3);
+  return (
+    <View style={styles.section}>
+      <View style={styles.horizontal}>
+        <T size={16} weight="bold" accessibilityRole="header">
+          Últimos movimientos
+        </T>
+        <Button small tone="ghost" onPress={() => onTool('review')}>
+          Ver historial
+        </Button>
+      </View>
+      {movementsLoading || movementsError ? (
+        <HistoryStatus account={account} />
+      ) : recent.length ? (
+        <View style={styles.borderedCard}>
+          {recent.map((movement) => {
+            const date = new Date(movement.date);
+            const amount = hidden
+              ? '••••'
+              : moneyText(decimalMinor(movement.amount) === null ? null : movement.amount, movement.currency);
+            const description = [
+              { in: 'Entrada', out: 'Salida', own: 'Entre cuentas', exchange: 'Conversión' }[movement.kind],
+              movement.date && Number.isFinite(date.getTime()) && date.toLocaleDateString('es'),
+              statusText(movement.status, movement.approval),
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            const title = movement.who || 'Movimiento de belo';
+            return (
+              <Pressable
+                key={movement.id}
+                accessibilityRole="button"
+                accessibilityLabel={['Ver comprobante', title, !hidden && amount, description]
+                  .filter(Boolean)
+                  .join(', ')}
+                onPress={() => onTool('review', movement.id)}
+                style={({ pressed, focused }) => [styles.accountRow, pressed && styles.pressed, focused && focusRing]}
+              >
+                <View style={styles.headingText}>
+                  <T size={14} weight="bold" numberOfLines={1}>
+                    {title}
+                  </T>
+                  <T size={12} color={C.muted}>
+                    {description}
+                  </T>
+                </View>
+                <View style={[styles.inline, styles.recentAmount]}>
+                  <T
+                    size={14}
+                    color={!hidden && movement.kind === 'in' && movement.status === 'success' ? C.green : C.ink}
+                    style={styles.movementNumber}
+                  >
+                    {amount}
+                  </T>
+                  <Glyph name="next" size={14} color={C.green} />
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : (
+        <T size={14} color={C.muted}>
+          Sin movimientos en los últimos 7 días.
+        </T>
+      )}
+      {!movementsLoading && !movementsError && movementsTruncated && (
+        <T size={13} color={C.muted}>
+          El historial disponible es parcial.
+        </T>
+      )}
+    </View>
+  );
+}
+
+function selectedAmount(bucket, selected) {
+  const parts = Object.entries(bucket).filter(([code]) => currencyCode(code) === selected);
+  if (parts.length < 2) return parts[0]?.[1] ?? '0';
+  // Totals may be larger than a single API amount. Add aliases at the ledger's full precision.
+  return fromMinor(
+    parts.reduce((sum, [, value]) => {
+      const [whole, fraction = ''] = value.split('.');
+      return sum + BigInt(whole + fraction.padEnd(18, '0'));
+    }, 0n),
+  );
+}
+
+function WeeklyActivity({ account, onTool }) {
+  const { movements, movementsLoading, movementsError, movementsTruncated, hidden, currency } = account;
+  const totals = summarize(movements);
+  const figures = [
+    ['Entradas', selectedAmount(totals.income, currency)],
+    ['Salidas', selectedAmount(totals.sent, currency)],
+  ];
+  if (Object.keys(totals.fees).some((code) => currencyCode(code) === currency))
+    figures.push(['Comisiones informadas', selectedAmount(totals.fees, currency)]);
+  return (
+    <View style={styles.section}>
+      <View style={styles.horizontal}>
+        <T size={16} weight="bold" accessibilityRole="header">
+          Actividad semanal
+        </T>
+        <T size={13} color={C.muted}>
+          {currencyNames[currency] ?? currency}
+        </T>
+      </View>
+      <View style={[styles.borderedCard, styles.weekCard]}>
+        <T size={13} color={C.muted}>
+          Últimos 7 días
+        </T>
+        {movementsLoading || movementsError ? (
+          <HistoryStatus account={account} />
+        ) : (
+          <>
+            {figures.map(([label, value]) => (
+              <View key={label} style={styles.weekRow}>
+                <T size={14} color={C.muted}>
+                  {label}
+                </T>
+                <T
+                  size={16}
+                  weight="bold"
+                  color={label === 'Entradas' && !hidden ? C.green : C.ink}
+                  style={styles.movementNumber}
+                >
+                  {hidden ? '••••' : displayAmount(value)}
+                </T>
+              </View>
+            ))}
+            {movementsTruncated && (
+              <T size={12} color={C.muted}>
+                Historial parcial. Los totales incluyen los movimientos disponibles.
+              </T>
+            )}
+            {!!totals.unknown && (
+              <T size={12} color={C.muted}>
+                Hay movimientos sin clasificar.
+              </T>
+            )}
+          </>
+        )}
+        <Button small tone="outline" onPress={() => onTool('review')}>
+          Revisar actividad
+        </Button>
+      </View>
+    </View>
+  );
+}
+
+function SavingsOverview({ account, onTool }) {
+  if (!account.vaults?.length) return null;
+  return (
+    <View style={styles.section}>
+      <View style={styles.horizontal}>
+        <T size={16} weight="bold" accessibilityRole="header">
+          Alcancías
+        </T>
+        <Button small tone="ghost" onPress={() => onTool('goals')}>
+          Ver metas
+        </Button>
+      </View>
+      <View style={styles.borderedCard}>
+        {account.vaults.slice(0, 2).map((vault) => (
+          <View key={vault.id} style={styles.accountRow}>
+            <Glyph name="vault" color={C.green} size={18} />
+            <T size={14} style={styles.headingText} numberOfLines={2}>
+              {vault.name ?? vault.details?.name ?? 'Alcancía'}
+            </T>
+            <T size={14} weight="medium" style={[styles.recentAmount, styles.movementNumber]}>
+              {account.hidden ? '••••' : moneyText(vault.balance, codeOf(vault))}
+            </T>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -609,39 +925,53 @@ export function HomeDashboard({ account, onConsultor, onTool, onConnection, onDe
     </>
   );
   const linked = account.connected || account.demo;
-  const connection = (
+  const recent = <RecentActivity account={account} onTool={onTool} />;
+  const weekly = <WeeklyActivity account={account} onTool={onTool} />;
+  const savings = <SavingsOverview account={account} onTool={onTool} />;
+  const onboarding = (
     <View style={styles.access}>
-      <ScreenIntro
-        icon="connection"
-        title={
-          account.demo
-            ? 'Cuenta de ejemplo'
-            : account.connected
-              ? 'Tu cuenta está conectada'
-              : 'Conectá tu cuenta de belo'
-        }
-      >
-        {account.demo
-          ? 'Estás usando datos ficticios.'
-          : account.connected
-            ? 'Consultá los movimientos y saldos de tu cuenta.'
-            : 'Vinculá belo para consultar tu saldo y preparar operaciones.'}
+      <ScreenIntro icon="connection" title="Conectá tu cuenta de belo">
+        Consultá tus saldos, seguí tus cobros y prepará pagos desde Milo.
       </ScreenIntro>
-      <Button onPress={linked ? () => onTool('receive') : onConnection}>
-        {linked ? 'Ingresar dinero' : 'Conectar con belo'}
+      <Button onPress={onConnection}>Conectar con belo</Button>
+      <Button tone="outline" small onPress={onDemo}>
+        Explorar con datos de ejemplo
       </Button>
-      {!linked && !account.loading && (
-        <Button tone="ghost" small onPress={onDemo}>
-          Explorar con datos de ejemplo
-        </Button>
-      )}
     </View>
   );
+  const accountStatus = account.demo ? (
+    <View style={styles.inline}>
+      <T size={12} weight="medium" color={C.violet}>
+        Cuenta de ejemplo
+      </T>
+      <Button small tone="outline" onPress={account.onExitDemo}>
+        Salir de la demo
+      </Button>
+    </View>
+  ) : account.connected ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Ver conexión con belo"
+      onPress={onConnection}
+      style={({ pressed, focused }) => [
+        styles.iconButton,
+        styles.inline,
+        pressed && styles.pressed,
+        focused && focusRing,
+      ]}
+    >
+      <Glyph name="connection" size={15} color={C.green} />
+      <T size={13} color={C.green}>
+        belo conectada
+      </T>
+      <Glyph name="next" size={13} color={C.green} />
+    </Pressable>
+  ) : null;
   const shortcuts = (
     <View style={styles.section}>
       <View style={styles.horizontal}>
         <T size={16} weight="bold" accessibilityRole="header">
-          Atajos
+          {linked ? 'Operaciones frecuentes' : 'Qué podés hacer'}
         </T>
         <Pressable
           accessibilityRole="button"
@@ -667,43 +997,66 @@ export function HomeDashboard({ account, onConsultor, onTool, onConnection, onDe
   );
   return (
     <View style={styles.screen}>
-      {desktop ? (
-        <>
+      <View style={styles.homeHeader}>
+        {desktop ? (
           <ScreenHeading title="Cuenta" desktop onBack={null} />
-          <View style={styles.columns}>
-            <View style={styles.toolsColumn}>
-              {balances}
-              {shortcuts}
+        ) : (
+          <View style={styles.inline}>
+            <View style={styles.praxisMark} accessible={false}>
+              <T size={23} weight="bold">
+                M
+              </T>
             </View>
-            <View style={styles.accountColumn}>
-              {connection}
-              <HowItWorks />
+            <View>
+              <T color={C.green} size={12} weight="bold">
+                Milo
+              </T>
+              <T accessibilityRole="header" weight="bold" size={24}>
+                Cuenta
+              </T>
             </View>
           </View>
-        </>
+        )}
+        {accountStatus}
+      </View>
+      {!linked && account.loading ? (
+        <View style={styles.inline} accessibilityLiveRegion="polite">
+          <ActivityIndicator size="small" color={C.green} />
+          <T size={14} color={C.muted}>
+            Consultando la conexión…
+          </T>
+        </View>
+      ) : desktop ? (
+        <View style={styles.columns}>
+          <View style={styles.toolsColumn}>
+            {linked ? balances : onboarding}
+            {shortcuts}
+            {linked && recent}
+          </View>
+          <View style={styles.accountColumn}>
+            {linked ? (
+              <>
+                {weekly}
+                {savings}
+              </>
+            ) : (
+              <HowItWorks />
+            )}
+          </View>
+        </View>
       ) : (
         <>
-          <View style={styles.homeHeader}>
-            <View style={styles.inline}>
-              <View style={styles.praxisMark} accessible={false}>
-                <T size={23} weight="bold">
-                  P
-                </T>
-              </View>
-              <View>
-                <T color={C.green} size={12} weight="bold">
-                  Praxis
-                </T>
-                <T accessibilityRole="header" weight="bold" size={24}>
-                  Cuenta
-                </T>
-              </View>
-            </View>
-          </View>
-          {balances}
-          {connection}
+          {linked ? balances : onboarding}
           {shortcuts}
-          <HowItWorks />
+          {linked ? (
+            <>
+              {recent}
+              {weekly}
+              {savings}
+            </>
+          ) : (
+            <HowItWorks />
+          )}
         </>
       )}
     </View>
@@ -711,6 +1064,11 @@ export function HomeDashboard({ account, onConsultor, onTool, onConnection, onDe
 }
 
 const styles = StyleSheet.create({
+  catalogControls: { gap: 9, paddingHorizontal: 8 },
+  weekCard: { gap: 12, padding: 16 },
+  weekRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' },
+  recentAmount: { flexShrink: 1, maxWidth: '46%' },
+  movementNumber: { fontVariant: ['tabular-nums'], textAlign: 'right', flexShrink: 1 },
   screen: { gap: 22 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   desktopHeading: { gap: 14 },
@@ -923,7 +1281,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   stepCopy: { flex: 1, minWidth: 0, gap: 2 },
-  homeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  homeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
   praxisMark: {
     width: 46,
     height: 46,

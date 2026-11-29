@@ -81,7 +81,7 @@ export function createBeloOAuth({ config, db, secrets, fetch }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          client_name: 'Praxis',
+          client_name: 'Milo',
           application_type: 'native',
           redirect_uris: [config.redirect],
           grant_types: refresh ? ['authorization_code', 'refresh_token'] : ['authorization_code'],
@@ -89,10 +89,10 @@ export function createBeloOAuth({ config, db, secrets, fetch }) {
           token_endpoint_auth_method: 'none',
         }),
       },
-      'belo no pudo registrar Praxis para el inicio de sesión.',
+      'belo no pudo registrar Milo para el inicio de sesión.',
     );
     if (typeof body.client_id !== 'string' || !body.client_id) {
-      throw new LoginError('belo no pudo registrar Praxis para el inicio de sesión.');
+      throw new LoginError('belo no pudo registrar Milo para el inicio de sesión.');
     }
     return body.client_id;
   }
@@ -195,7 +195,7 @@ export function createBeloOAuth({ config, db, secrets, fetch }) {
       const expected = new URL(config.redirect);
       const states = url.searchParams.getAll('state');
       if (url.origin !== expected.origin || url.pathname !== expected.pathname || states.length !== 1) {
-        throw new LoginError('Esa dirección no corresponde a un inicio de sesión de Praxis.', 'invalid_callback');
+        throw new LoginError('Esa dirección no corresponde a un inicio de sesión de Milo.', 'invalid_callback');
       }
       const [attempt] = await db.query(
         'delete from login_attempts where state_hash = $1 and browser_hash = $2 returning verifier, client_id, redirect_uri, operations, expires_at',

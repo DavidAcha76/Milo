@@ -74,7 +74,7 @@ export const CAPABILITIES = {
   month: { title: 'Cierre de mes', prompt: 'Quiero comparar el cierre de mes', tools: ['list_transactions'] },
   preferences: { title: 'Preferencias', prompt: 'Quiero elegir mi moneda preferida', tools: [] },
   rules: { title: 'Reglas', prompt: 'Quiero poner límites a mis pagos', tools: [] },
-  log: { title: 'Registro', prompt: '¿Qué operaciones decidió Praxis?', tools: [] },
+  log: { title: 'Registro', prompt: '¿Qué operaciones decidió Milo?', tools: [] },
 };
 
 export function intent(text) {
@@ -109,7 +109,8 @@ export function intent(text) {
     return 'pay';
   if (/\b(meta[s]?|alcancia[s]?|ahorr\w*|rendimiento[s]?)\b/.test(query)) return 'goals';
   if (/\b(convert\w*|cambiar|conversion)\b/.test(query)) return 'swap';
-  if (/\b(llego|entro|acredito|verificar|verifica|depositaron)\b/.test(query)) return 'verify';
+  if (/\b(llego|llegaron|entro|entraron|acredito|acreditaron|verificar|verifica|depositaron)\b/.test(query))
+    return 'verify';
   if (/\b(recibir|direccion|deposito|depositar|qr)\b/.test(query)) return 'receive';
   if (/\b(semana|movimientos?|gastos?|gaste|gastamos|gastado|categorias?|comisiones?|comprobante)\b/.test(query))
     return 'review';
@@ -126,7 +127,9 @@ export function questionFilters(question) {
     );
   const asset = /\b(USDC|USDT|BTC|ETH|ARS|BRL|ARGT|BRAT|MEXT|BOLT|COLT|PERT|CHLT)\b/.exec(upper)?.[0];
   const party = /\bde\s+([\p{L}\p{N}.@_-]+(?:\s+[\p{L}\p{N}.@_-]+){0,2})\s*[?!.]*$/iu.exec(value)?.[1] ?? '';
-  const text = /^(la semana|hoy|ayer|este mes|belo|cripto|ahorro|mi cuenta)$/i.test(party) ? '' : party;
+  const amountAsParty = amount && party.replace(/[.!?]+$/, '').toUpperCase() === amount[0].trim().toUpperCase();
+  const text =
+    amountAsParty || /^(la semana|hoy|ayer|este mes|belo|cripto|ahorro|mi cuenta)$/i.test(party) ? '' : party;
   const period = /\beste mes\b/i.test(value) ? 'month' : /\bhoy\b/i.test(value) ? 'today' : null;
   return {
     amount: amount ? (plainAmount(amount[1]) ?? '') : '',
@@ -157,7 +160,7 @@ export async function readHistory(client, filters, cap = 5) {
   let page = 1;
   let truncated = false;
   let unreadable = false;
-  const readError = 'belo devolvió un historial que Praxis no pudo leer. Volvé a consultar.';
+  const readError = 'belo devolvió un historial que Milo no pudo leer. Volvé a consultar.';
   for (let step = 0; step < cap; step++) {
     const response = await client.call('list_transactions', { ...filters, page, limit: 100 });
     const entries = rows(response, ['transactions', 'items', 'movements'], readError);

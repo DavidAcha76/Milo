@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import { Button, T } from '../ui';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Platform, View } from 'react-native';
+import { Button, C, T } from '../ui';
 import {
   amountParts,
   category,
@@ -20,7 +20,7 @@ import { Panel, Entry, Choices, Note, line, displayAsset, shareText, statusText 
 import { TravelTracking } from './TravelTracking';
 import { saveTravel } from '../../shared/praxis-plans.mjs';
 import { networkName } from '../../shared/belo-receive.mjs';
-import { Reveal } from '../scroll';
+import { Reveal, ScrollContext } from '../scroll';
 
 export const moneyText = (amount, currency) =>
   [displayAmount(amount) ?? 'Importe sin confirmar', displayAsset(currency)].filter(Boolean).join(' ');
@@ -67,45 +67,114 @@ export function Receipt({ movement }) {
 }
 
 export function Summary({ value }) {
+  const [expanded, setExpanded] = useState(false);
   return (
-    <Panel title="Resumen del período">
-      <T>Entradas registradas · {bucket(value.income) || 'Sin entradas identificadas'}</T>
-      <T>Salidas registradas · {bucket(value.sent) || 'Sin salidas identificadas'}</T>
-      <T>Comisiones informadas · {bucket(value.fees) || 'Sin comisiones informadas'}</T>
-      {Object.entries(value.categories).map(([code, amounts]) => (
-        <Note key={code}>
-          {labels[code]} · {bucket(amounts)}
-        </Note>
-      ))}
-      {value.pending > 0 && <Note>{value.pending} movimientos en proceso o esperando aprobación.</Note>}
-      {value.unknown > 0 && <Note>{value.unknown} movimientos sin dirección verificable.</Note>}
-      {value.debitFallback > 0 && (
-        <Note>
-          En {value.debitFallback} salidas se usó el importe del movimiento porque faltan los débitos del comprobante.
-        </Note>
-      )}
+    <View style={{ gap: 8 }}>
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Button small tone="outline" expanded={expanded} onPress={() => setExpanded(!expanded)}>
+          {expanded ? 'Ocultar resumen del período' : 'Ver resumen del período'}
+        </Button>
+      </View>
       {value.truncated && <Note>Vista parcial. Acotá las fechas para obtener un total completo.</Note>}
-      <Note>
-        Consultado {new Date(value.checkedAt).toLocaleString('es')}. El historial del MCP cubre movimientos de la cuenta
-        y omite consumos de tarjeta.
-      </Note>
-    </Panel>
+      {expanded && (
+        <Panel title="Resumen del período">
+          <T>Entradas registradas · {bucket(value.income) || 'Sin entradas identificadas'}</T>
+          <T>Salidas registradas · {bucket(value.sent) || 'Sin salidas identificadas'}</T>
+          <T>Comisiones informadas · {bucket(value.fees) || 'Sin comisiones informadas'}</T>
+          {Object.entries(value.categories).map(([code, amounts]) => (
+            <Note key={code}>
+              {labels[code]} · {bucket(amounts)}
+            </Note>
+          ))}
+          {value.pending > 0 && <Note>{value.pending} movimientos en proceso o esperando aprobación.</Note>}
+          {value.unknown > 0 && <Note>{value.unknown} movimientos sin dirección verificable.</Note>}
+          {value.debitFallback > 0 && (
+            <Note>
+              En {value.debitFallback} salidas se usó el importe del movimiento porque faltan los débitos del
+              comprobante.
+            </Note>
+          )}
+          <Note>
+            Consultado {new Date(value.checkedAt).toLocaleString('es')}. El historial del MCP cubre movimientos de la
+            cuenta y omite consumos de tarjeta.
+          </Note>
+        </Panel>
+      )}
+    </View>
   );
 }
 
-export function MovementList({ matches, tags, open, selected, saveTag, mode, opening = null }) {
+export function MovementList({
+  matches,
+  tags,
+  open,
+  selected,
+  saveTag,
+  mode,
+  onClose,
+  opening = null,
+  loaded = true,
+  busy = false,
+}) {
   const [visible, setVisible] = useState(12);
   const [remember, setRemember] = useState(false);
+  const { scroll, content } = useContext(ScrollContext);
+  const returnTo = useRef(null);
+  const buttons = useRef(new Map());
+  const listHeading = useRef(null);
+  const detailHeading = useRef(null);
+  const focusedReceipt = useRef(null);
+  const choosing = mode === 'split' || mode === 'repeat';
   useEffect(() => setRemember(false), [selected?.id]);
+  useEffect(() => {
+    if (!selected) focusedReceipt.current = null;
+    if (selected && (choosing || selected.id === focusedReceipt.current)) return;
+    if (!selected && (!returnTo.current || !loaded)) return;
+    const frame = requestAnimationFrame(() => {
+      const target = selected ? detailHeading.current : (buttons.current.get(returnTo.current) ?? listHeading.current);
+      if (!target) return;
+      focusedReceipt.current = selected?.id ?? null;
+      if (Platform.OS === 'web') target.focus({ preventScroll: !!selected });
+      else {
+        AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+        if (!selected && content.current) {
+          target.measureLayout(
+            content.current,
+            (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y - 12), animated: false }),
+            () => {},
+          );
+        }
+      }
+      returnTo.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selected?.id, choosing, loaded, content, scroll]);
+
+  function closeReceipt() {
+    returnTo.current = selected.id;
+    onClose();
+  }
+
+  const action = mode === 'split' ? 'Usar este Pix' : mode === 'repeat' ? 'Usar este pago' : 'Ver comprobante';
+  const title = mode === 'verify' ? 'Ingresos encontrados' : 'Movimientos';
+  const headingFocus = Platform.OS === 'web' ? { tabIndex: -1 } : { accessible: true };
   return (
     <View style={{ gap: 12 }}>
-      <Reveal on={!['split', 'repeat'].includes(mode) && selected?.id}>
+      <Reveal on={!choosing && selected?.id}>
         {selected && (
-          <Panel title="Detalle del movimiento">
+          <Panel>
+            <T {...headingFocus} ref={detailHeading} size={20} weight="bold" accessibilityRole="header">
+              Detalle del movimiento
+            </T>
             <Receipt movement={selected} />
+            {onClose && !choosing && (
+              <Button small tone="outline" disabled={busy} onPress={closeReceipt}>
+                Volver a los resultados
+              </Button>
+            )}
             {saveTag && !['exchange', 'own', 'unknown'].includes(selected.kind) ? (
               <>
-                <T weight="bold">Categoría en Praxis</T>
+                <T weight="bold">Categoría en Milo</T>
                 {merchantCategoryKey(selected) && (
                   <Button
                     small
@@ -125,93 +194,170 @@ export function MovementList({ matches, tags, open, selected, saveTag, mode, ope
                   onChange={(id) => saveTag(selected, id, remember)}
                 />
                 {!Object.hasOwn(tags, selected.id) && category(selected, tags) !== 'unknown' && (
-                  <Note>Sugerencia de Praxis. Tocá una categoría para confirmarla.</Note>
+                  <Note>Sugerencia de Milo. Tocá una categoría para confirmarla.</Note>
                 )}
               </>
             ) : null}
           </Panel>
         )}
       </Reveal>
-      <Panel title={mode === 'verify' ? 'Ingresos encontrados' : 'Movimientos'}>
-        {!matches.length && <Note>Probá con otro período, importe o referencia.</Note>}
-        {matches.length > 1 && mode === 'verify' && (
-          <Note>Hay {matches.length} coincidencias. Compará remitente, referencia y fecha en cada comprobante.</Note>
-        )}
-        {matches.slice(0, visible).map((m) => (
-          <View key={m.id} style={{ gap: 4 }}>
-            <T weight="bold">
-              {m.who || 'Movimiento de belo'} · {moneyText(m.amount, m.currency)}
-            </T>
-            <Note>
-              {statusText(m.status, m.approval)}
-              {m.date ? ' · ' + new Date(m.date).toLocaleDateString('es') : ''}
-              {movementNetwork(m) ? ' · ' + networkName(movementNetwork(m)) : ''}
-            </Note>
-            <Button small tone={m.id === selected?.id ? 'light' : 'outline'} onPress={() => open(m)}>
-              {m.id === opening
-                ? 'Abriendo…'
-                : mode === 'split'
-                  ? 'Usar este Pix'
-                  : mode === 'repeat'
-                    ? 'Usar este pago'
-                    : 'Ver comprobante'}
+      {loaded && (
+        <Panel>
+          <T
+            {...headingFocus}
+            ref={listHeading}
+            size={20}
+            weight="bold"
+            accessibilityRole="header"
+            accessibilityLiveRegion="polite"
+          >
+            {title} · {matches.length}
+          </T>
+          {!matches.length && <Note>Probá con otro período, importe o referencia.</Note>}
+          {matches.length > 1 && mode === 'verify' && (
+            <Note>Hay {matches.length} coincidencias. Compará remitente, referencia y fecha en cada comprobante.</Note>
+          )}
+          {matches.slice(0, visible).map((m) => (
+            <View key={m.id} style={{ gap: 4 }}>
+              <T weight="bold">
+                {m.who || 'Movimiento de belo'} · {moneyText(m.amount, m.currency)}
+              </T>
+              <Note>
+                {statusText(m.status, m.approval)}
+                {m.date ? ' · ' + new Date(m.date).toLocaleDateString('es') : ''}
+                {movementNetwork(m) ? ' · ' + networkName(movementNetwork(m)) : ''}
+              </Note>
+              <Button
+                small
+                tone={m.id === selected?.id ? 'light' : 'outline'}
+                onPress={() => open(m)}
+                accessibilityLabel={[
+                  action,
+                  m.who,
+                  moneyText(m.amount, m.currency),
+                  m.date && new Date(m.date).toLocaleDateString('es'),
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+                ref={(node) => {
+                  if (node) buttons.current.set(m.id, node);
+                  else buttons.current.delete(m.id);
+                }}
+              >
+                {m.id === opening ? 'Abriendo…' : action}
+              </Button>
+            </View>
+          ))}
+          {matches.length > visible && (
+            <Button tone="outline" onPress={() => setVisible(visible + 12)}>
+              Ver más movimientos
             </Button>
-          </View>
-        ))}
-        {matches.length > visible && (
-          <Button tone="outline" onPress={() => setVisible(visible + 12)}>
-            Ver más movimientos
-          </Button>
-        )}
-      </Panel>
+          )}
+        </Panel>
+      )}
     </View>
   );
 }
 
-export function Search({ fields, setFields, submit, busy, mode }) {
+export function Search({ fields, submitted = fields, setFields, submit, busy, mode }) {
+  const [expanded, setExpanded] = useState(false);
+  const invalid = !!fields.amount && !plainAmount(fields.amount);
+  const activeFilters = [
+    submitted.text && '«' + submitted.text + '»',
+    submitted.currency,
+    submitted.amount && 'Importe ' + displayAmount(submitted.amount),
+    submitted.network && 'Red ' + networkName(submitted.network),
+  ].filter(Boolean);
+  function search(next) {
+    if (busy || (next.amount && !plainAmount(next.amount))) return;
+    setFields(next);
+    submit(next);
+  }
+  const searchDraft = () => search(fields);
+  const hasOptionalFilters =
+    fields.amount || fields.currency || fields.network || submitted.amount || submitted.currency || submitted.network;
   return (
     <Panel title={mode === 'verify' ? 'Buscar un ingreso' : 'Buscar en el historial'}>
       <Entry
         label="Nombre, referencia o hash"
         value={fields.text}
         onChange={(text) => setFields({ ...fields, text })}
+        onSubmit={searchDraft}
       />
       <View style={line}>
         {[7, 30, 90, 180].map((days) => (
           <Button
             key={days}
             tone={!fields.period && fields.days === days ? 'light' : 'outline'}
+            selected={!fields.period && fields.days === days}
+            disabled={busy || invalid}
             small
-            onPress={() => setFields({ ...fields, days, period: undefined })}
+            onPress={() => search({ ...fields, days, period: undefined })}
           >
             {days} días
           </Button>
         ))}
+        <Button small expanded={expanded} tone="ghost" onPress={() => setExpanded(!expanded)}>
+          {expanded ? 'Ocultar filtros' : 'Más filtros'}
+        </Button>
       </View>
       {fields.period && <Note>Período de la consulta · {fields.period === 'month' ? 'Este mes' : 'Hoy'}</Note>}
-      {fields.network ? (
-        <View style={line}>
-          <Note>Red del depósito · {networkName(fields.network)}</Note>
-          <Button small tone="outline" disabled={busy} onPress={() => setFields({ ...fields, network: '' })}>
-            Quitar filtro de red
+      {activeFilters.length > 0 && (
+        <T size={13} color={C.muted}>
+          Filtros aplicados · {activeFilters.join(' · ')}
+        </T>
+      )}
+      {expanded && (
+        <>
+          {fields.network ? (
+            <View style={line}>
+              <Note>Red del depósito · {networkName(fields.network)}</Note>
+              <Button
+                small
+                tone="outline"
+                disabled={busy || invalid}
+                onPress={() => search({ ...fields, network: '' })}
+              >
+                Quitar filtro de red
+              </Button>
+            </View>
+          ) : null}
+          <Entry
+            label="Moneda del movimiento (opcional)"
+            value={fields.currency}
+            onChange={(currency) => setFields({ ...fields, currency })}
+            onSubmit={searchDraft}
+            placeholder="Ej. USDC"
+          />
+          <Entry
+            label="Importe exacto (opcional)"
+            keyboardType="decimal-pad"
+            value={fields.amount}
+            onChange={(amount) => setFields({ ...fields, amount })}
+            onSubmit={searchDraft}
+          />
+        </>
+      )}
+      {invalid && (
+        <T size={13} color={C.danger} accessibilityLiveRegion="polite">
+          Ingresá un importe mayor que cero o borrá el filtro de importe.
+        </T>
+      )}
+      <View style={line}>
+        <Button small disabled={busy || invalid} onPress={searchDraft}>
+          {mode === 'verify' ? 'Buscar ingresos' : 'Buscar movimientos'}
+        </Button>
+        {hasOptionalFilters ? (
+          <Button
+            small
+            tone="ghost"
+            disabled={busy}
+            onPress={() => search({ ...fields, currency: '', amount: '', network: '' })}
+          >
+            Quitar filtros opcionales
           </Button>
-        </View>
-      ) : null}
-      <Entry
-        label="Moneda del movimiento (opcional)"
-        value={fields.currency}
-        onChange={(currency) => setFields({ ...fields, currency })}
-        placeholder="Ej. USDC"
-      />
-      <Entry
-        label="Importe exacto (opcional)"
-        keyboardType="decimal-pad"
-        value={fields.amount}
-        onChange={(amount) => setFields({ ...fields, amount })}
-      />
-      <Button disabled={busy || (!!fields.amount && !plainAmount(fields.amount))} onPress={submit}>
-        Consultar movimientos
-      </Button>
+        ) : null}
+      </View>
     </Panel>
   );
 }
@@ -257,7 +403,7 @@ export function Split({
       : null;
   const text = split
     ? [
-        live ? 'Reparto de un Pix en Praxis' : 'Reparto de ejemplo en Praxis',
+        live ? 'Reparto de un Pix en Milo' : 'Reparto de ejemplo en Milo',
         'Total ' + brl + ' BRL',
         ...split.shares.map((share, i) => (i === 0 ? 'Quien pagó' : 'Persona ' + (i + 1)) + ' · ' + share + ' BRL'),
         'Total por recuperar ' + split.refundable + ' BRL',

@@ -253,7 +253,7 @@ export default function CashPlanning({
                 {row.due ? row.due + ' · ' : ''}
                 {open
                   ? stateText[open.state] + ' · ' + open.open + ' ' + row.currency + ' pendientes'
-                  : 'Asignación prevista en Praxis'}
+                  : 'Asignación prevista en Milo'}
               </Note>
               {row.recurring && (
                 <Note>

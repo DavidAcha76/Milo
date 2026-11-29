@@ -69,11 +69,11 @@ export default function PraxisNavigation({ page, onPage, connected, demo, loadin
       <View style={styles.brand}>
         <View style={styles.mark} accessible={false}>
           <T weight="bold" size={21}>
-            P
+            M
           </T>
         </View>
         <T weight="bold" size={23}>
-          Praxis
+          Milo
         </T>
       </View>
       <View accessibilityRole="tablist" accessibilityLabel="Navegación principal" style={styles.nav}>

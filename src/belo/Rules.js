@@ -42,10 +42,10 @@ export function RulesPanel({ rules, decisions, onSave, ready, busy, saveable }) 
   const hasInvalid = Object.values(draft.limits).some((limit) => fields.some(([key]) => invalid(limit[key] ?? '')));
   return (
     <Panel
-      title="Reglas de Praxis"
-      hint="Praxis comprueba estas reglas antes de pedir la aprobación en belo. Un campo vacío no pone límite."
+      title="Reglas de Milo"
+      hint="Milo comprueba estas reglas antes de pedir la aprobación en belo. Un campo vacío no pone límite."
     >
-      <T weight="bold">Operaciones que Praxis puede preparar</T>
+      <T weight="bold">Operaciones que Milo puede preparar</T>
       <View style={line}>
         {operations.map(([kind, name]) => (
           <Button
@@ -94,7 +94,7 @@ export function RulesPanel({ rules, decisions, onSave, ready, busy, saveable }) 
       </Button>
       {!saveable && (
         <Note>
-          Praxis todavía no identificó tu cuenta, así que no puede guardar reglas ni pedir aprobaciones. Abrí Recibir
+          Milo todavía no identificó tu cuenta, así que no puede guardar reglas ni pedir aprobaciones. Abrí Recibir
           cripto para reintentar.
         </Note>
       )}
@@ -107,7 +107,7 @@ export function RulesPanel({ rules, decisions, onSave, ready, busy, saveable }) 
 
 export function DecisionLog({ decisions, desktop = false }) {
   return (
-    <Panel title="Registro de decisiones" hint="Cada operación que Praxis comprueba queda acá con su explicación.">
+    <Panel title="Registro de decisiones" hint="Cada operación que Milo comprueba queda acá con su explicación.">
       {decisions.length === 0 && <Note>Todavía no hay decisiones registradas.</Note>}
       {decisions.map((entry, index) => (
         <View

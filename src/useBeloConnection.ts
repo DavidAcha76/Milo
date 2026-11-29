@@ -149,7 +149,7 @@ export function useBeloConnection() {
     forgetData: () =>
       change(async () => {
         await forgetSavedData();
-        setNotice('Borramos los datos que Praxis tenía guardados.');
+        setNotice('Borramos los datos que Milo tenía guardados.');
       }, 'No pudimos borrar tus datos.'),
   };
 }

@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name = 'LocalOAuthCallback'
   s.version = '0.1.0'
-  s.summary = 'Loopback OAuth callback for Praxis'
+  s.summary = 'Loopback OAuth callback for Milo'
   s.description = 'Receives a short-lived OAuth callback on the local device.'
   s.author = 'Praxis'
   s.homepage = 'https://www.belo.app/agentic'

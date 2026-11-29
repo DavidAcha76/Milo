@@ -282,7 +282,7 @@ const rulesKnown = (entry) =>
 
 export function describeDecision(entry, money = plainMoney, { rules = true } = {}) {
   const what = operationText(entry, money);
-  if (entry.status === 'blocked') return ['Praxis bloqueó ' + what + '.', ...(rules ? entry.reasons : [])].join(' ');
+  if (entry.status === 'blocked') return ['Milo bloqueó ' + what + '.', ...(rules ? entry.reasons : [])].join(' ');
   if (entry.status === 'failed') return 'belo rechazó o no completó ' + what + '.';
   if (entry.status === 'expired') return 'La aprobación de ' + what + ' venció.';
   const left = Array.isArray(entry.left) ? entry.left.map((row) => money(row.amount, row.currency)).join(' · ') : '';
@@ -301,7 +301,7 @@ export const SAFETY_STEPS = Object.freeze([
     id: 'catalog',
     title: 'Solo lo permitido',
     guarantee:
-      'Praxis solo usa las herramientas de belo que el consultor necesita y los permisos que diste al conectar. Tu acceso a belo queda guardado cifrado: en el servidor en la web y en el almacenamiento seguro del teléfono en la app.',
+      'Milo solo usa las herramientas de belo que el consultor necesita y los permisos que diste al conectar. Tu acceso a belo queda guardado cifrado: en el servidor en la web y en el almacenamiento seguro del teléfono en la app.',
     stops:
       'Frena acciones fuera del catálogo, como pools, créditos o inversiones de terceros, y cualquier operación si solo diste permiso de consulta.',
   },
@@ -309,27 +309,27 @@ export const SAFETY_STEPS = Object.freeze([
     id: 'quote',
     title: 'Cotización de belo',
     guarantee:
-      'Cada operación parte de una cotización vigente de belo. Praxis comprueba qué saldos debita y cuándo vence antes de pedir tu aprobación.',
-    stops: 'Frena cotizaciones vencidas o que Praxis no preparó, y un segundo pedido sobre la misma cotización.',
+      'Cada operación parte de una cotización vigente de belo. Milo comprueba qué saldos debita y cuándo vence antes de pedir tu aprobación.',
+    stops: 'Frena cotizaciones vencidas o que Milo no preparó, y un segundo pedido sobre la misma cotización.',
   },
   {
     id: 'rules',
     title: 'Tus reglas',
     guarantee:
-      'Praxis comprueba que la operación esté habilitada, el tope por operación, el presupuesto del mes y el mínimo a conservar, y reserva el importe en el mismo paso.',
+      'Milo comprueba que la operación esté habilitada, el tope por operación, el presupuesto del mes y el mínimo a conservar, y reserva el importe en el mismo paso.',
     stops: 'Frena cualquier operación que rompa una regla, aunque lleguen dos a la vez.',
   },
   {
     id: 'approval',
     title: 'Tu aprobación en belo',
-    guarantee: 'Praxis solo solicita la operación. El dinero se mueve cuando vos la aprobás en belo.',
+    guarantee: 'Milo solo solicita la operación. El dinero se mueve cuando vos la aprobás en belo.',
     stops: 'Frena que una operación se ejecute sin tu aprobación.',
   },
   {
     id: 'result',
     title: 'Resultado',
     guarantee:
-      'belo informa cómo terminó y, cuando la confirma, Praxis lee tu saldo real. Toda operación que llega a tus reglas queda en el registro de decisiones, también la bloqueada.',
+      'belo informa cómo terminó y, cuando la confirma, Milo lee tu saldo real. Toda operación que llega a tus reglas queda en el registro de decisiones, también la bloqueada.',
     stops: 'Frena que una operación revisada por tus reglas desaparezca sin explicación.',
   },
 ]);

@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Praxis",
+    "name": "Milo",
     "slug": "praxis",
     "version": "0.1.0",
     "scheme": "app.praxis.belo",
     "platforms": ["android", "ios", "web"],
-    "web": { "bundler": "metro", "output": "single", "name": "Praxis" },
+    "web": { "bundler": "metro", "output": "single", "name": "Milo" },
     "ios": { "bundleIdentifier": "app.praxis.belo" },
     "android": { "package": "app.praxis.belo" },
     "plugins": ["expo-secure-store", "expo-web-browser"]

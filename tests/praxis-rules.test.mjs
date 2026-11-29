@@ -228,7 +228,7 @@ test('monthSpent respeta el mes y el estado', () => {
 test('describeDecision bloqueada', () => {
   assert.equal(
     describeDecision(decisionEntry(pixQuote('200'), jury('200'), 'blocked')),
-    'Praxis bloqueó el Pix a Ana por 200 USDC. Te quedarían 30 USDC disponibles y tu mínimo es 100 USDC. Podés pagar hasta 130 USDC.',
+    'Milo bloqueó el Pix a Ana por 200 USDC. Te quedarían 30 USDC disponibles y tu mínimo es 100 USDC. Podés pagar hasta 130 USDC.',
   );
 });
 
@@ -475,7 +475,7 @@ test('estado desconocido no rompe', () => {
   assert.equal(stepsHeadline(steps), 'Sin recorrido registrado');
 });
 
-test('los pasos no prometen más de lo que Praxis comprueba', () => {
+test('los pasos no prometen más de lo que Milo comprueba', () => {
   const step = (id) => SAFETY_STEPS.find((item) => item.id === id);
   assert.doesNotMatch(step('quote').guarantee, /comisiones|destinatario/);
   assert.match(step('quote').guarantee, /débita|debita/);
@@ -533,7 +533,7 @@ test('estado desconocido tiene detalle', () => {
 
 test('describeDecision sin reglas', () => {
   const blocked = decisionEntry(pixQuote('200'), jury('200'), 'blocked');
-  assert.equal(describeDecision(blocked, undefined, { rules: false }), 'Praxis bloqueó el Pix a Ana por 200 USDC.');
+  assert.equal(describeDecision(blocked, undefined, { rules: false }), 'Milo bloqueó el Pix a Ana por 200 USDC.');
   const requested = { ...entry('q1', 'requested', '130', '2026-11-28'), checked: ['operation', 'keep:USDC'] };
   assert.equal(
     describeDecision(requested, undefined, { rules: false }),

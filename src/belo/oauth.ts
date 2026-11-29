@@ -86,11 +86,11 @@ export async function prepareBeloLogin(redirect: string, state: string, operatio
   const digest = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, {
     encoding: Crypto.CryptoEncoding.BASE64,
   });
-  const registration = await jsonRequest(oauth.register, 'belo no pudo registrar Praxis para el inicio de sesión.', {
+  const registration = await jsonRequest(oauth.register, 'belo no pudo registrar Milo para el inicio de sesión.', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      client_name: 'Praxis',
+      client_name: 'Milo',
       application_type: 'native',
       redirect_uris: [redirect],
       grant_types: ['authorization_code'],
@@ -100,7 +100,7 @@ export async function prepareBeloLogin(redirect: string, state: string, operatio
   });
   const clientId = registration?.client_id;
   if (typeof clientId !== 'string' || !clientId) {
-    throw new Error('belo no pudo registrar Praxis para el inicio de sesión.');
+    throw new Error('belo no pudo registrar Milo para el inicio de sesión.');
   }
 
   const authorization = new URL(oauth.authorize);

@@ -1,6 +1,6 @@
 # Despliegue de la web
 
-La web de Praxis se sirve desde un servidor Node (`server/`) que además guarda los datos en Postgres y habla con belo. La app nativa no lo necesita: se conecta directo con belo y guarda sus datos en el teléfono.
+La web de Milo se sirve desde un servidor Node (`server/`) que además guarda los datos en Postgres y habla con belo. La app nativa no lo necesita: se conecta directo con belo y guarda sus datos en el teléfono.
 
 ## Desplegar en Render
 
@@ -26,8 +26,8 @@ El servidor aplica las migraciones al arrancar y expone `GET /healthz` para el c
 
 belo solo acepta volver, después del login, a direcciones locales (`http://127.0.0.1`), a dominios `https` que belo autoriza o a esquemas de app. Un dominio nuevo no está en esa lista, así que la web desplegada usa un flujo de dos pasos:
 
-1. Praxis abre el login de belo en otra pestaña.
-2. Al terminar, belo redirige a `http://127.0.0.1:8765/praxis/callback?...`. La pestaña muestra un error de conexión porque nada escucha en esa dirección. La persona copia esa dirección y la pega en Praxis.
+1. Milo abre el login de belo en otra pestaña.
+2. Al terminar, belo redirige a `http://127.0.0.1:8765/praxis/callback?...`. La pestaña muestra un error de conexión porque nada escucha en esa dirección. La persona copia esa dirección y la pega en Milo.
 3. El servidor valida que el intento lo haya iniciado ese mismo navegador (cookie de login), que no haya vencido (15 minutos) y que se use una sola vez, y canjea el código con el secreto PKCE que nunca salió del servidor. Un código copiado por otra persona no sirve.
 
 Si belo autoriza el dominio, definí `OAUTH_REDIRECT_URI=https://tu-dominio/auth/callback` y el login vuelve solo, sin pegar nada. En desarrollo (`npm run web`) el retorno es local y también es automático.

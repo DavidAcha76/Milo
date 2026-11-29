@@ -48,7 +48,7 @@ function rateLimiter(limit, windowMs) {
   };
 }
 
-const balanceError = 'belo devolvió saldos que Praxis no pudo leer. Volvé a consultar.';
+const balanceError = 'belo devolvió saldos que Milo no pudo leer. Volvé a consultar.';
 
 const isPlainObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 
@@ -122,7 +122,7 @@ export function createApp({ config, db, fetch = globalThis.fetch, log = () => {}
     if (error instanceof LoginError) return c.json({ error: error.code, message: error.message }, 400);
     if (error?.constructor === Error) return c.json({ error: 'belo', message: error.message }, 502);
     log('error', 'unexpected failure', { path: c.req.path, error: String(error?.stack ?? error) });
-    return c.json({ error: 'internal', message: 'Praxis tuvo un problema inesperado. Volvé a intentar.' }, 500);
+    return c.json({ error: 'internal', message: 'Milo tuvo un problema inesperado. Volvé a intentar.' }, 500);
   }
 
   /** @returns {Promise<any>} */
@@ -394,7 +394,7 @@ export function createApp({ config, db, fetch = globalThis.fetch, log = () => {}
   app.get('*', async (c) => {
     if (path.extname(c.req.path)) return c.notFound();
     index ??= await readFile(path.join(root, 'index.html'), 'utf8').catch(() => null);
-    if (!index) return c.text('La web de Praxis no está compilada. Ejecutá npm run build:web.', 503);
+    if (!index) return c.text('La web de Milo no está compilada. Ejecutá npm run build:web.', 503);
     c.header('Cache-Control', 'no-cache');
     return c.html(index);
   });

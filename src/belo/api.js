@@ -31,14 +31,14 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
     });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
-    throw new ApiError('No pudimos comunicarnos con Praxis. Revisá tu conexión.', 'network', 0, null);
+    throw new ApiError('No pudimos comunicarnos con Milo. Revisá tu conexión.', 'network', 0, null);
   }
   const payload = await response.json().catch(() => null);
   if (response.ok) return payload;
   const code = payload?.error ?? 'unknown';
   if (response.status === 401 && code === 'session_expired') for (const listener of listeners) listener();
   throw new ApiError(
-    payload?.message ?? 'Praxis no pudo completar el pedido. Volvé a intentar.',
+    payload?.message ?? 'Milo no pudo completar el pedido. Volvé a intentar.',
     code,
     response.status,
     payload,

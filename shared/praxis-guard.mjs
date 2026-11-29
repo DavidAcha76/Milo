@@ -14,7 +14,7 @@ import {
 
 const previews = { preview_transfer: 'transfer', preview_pix_payout: 'pix', preview_swap: 'swap' };
 const confirms = { confirm_transfer: 'transfer', confirm_pix_payout: 'pix', confirm_swap: 'swap' };
-const balanceError = 'belo devolvió saldos que Praxis no pudo leer. Volvé a consultar.';
+const balanceError = 'belo devolvió saldos que Milo no pudo leer. Volvé a consultar.';
 function blocked(message) {
   const error = new Error(message);
   error.name = 'PraxisBlocked';
@@ -75,7 +75,7 @@ export function guardClient(client, store) {
 
   function getQuote(id, kind) {
     const quote = quotes.get(id);
-    if (!quote || (kind && quote.kind !== kind)) throw blocked('Praxis no reconoce esta cotización. Cotizá de nuevo.');
+    if (!quote || (kind && quote.kind !== kind)) throw blocked('Milo no reconoce esta cotización. Cotizá de nuevo.');
     return quote;
   }
 

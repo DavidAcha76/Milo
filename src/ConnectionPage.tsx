@@ -56,11 +56,11 @@ export default function ConnectionPage({
     : null;
   return (
     <>
-      <ScreenHeading title="Conexión" eyebrow={desktop ? null : 'Praxis'} onBack={null} desktop={desktop} />
+      <ScreenHeading title="Conexión" eyebrow={desktop ? null : 'Milo'} onBack={null} desktop={desktop} />
       <ScreenIntro icon="connection" title={connected ? 'Tu cuenta está conectada' : 'Conectá tu cuenta de belo'}>
         {connected
           ? 'Abrí el consultor para ver tus movimientos, recibir fondos y revisar tus metas.'
-          : 'Usá el mail de tu cuenta de belo para vincularla con Praxis.'}
+          : 'Usá el mail de tu cuenta de belo para vincularla con Milo.'}
       </ScreenIntro>
       <View style={[card, styles.panel]}>
         <View style={styles.sectionHeader}>
@@ -146,7 +146,7 @@ export default function ConnectionPage({
       {(connected || Platform.OS !== 'web') && (
         <View style={[card, styles.panel]}>
           <T accessibilityRole="header" size={16} weight="bold">
-            Tus datos en Praxis
+            Tus datos en Milo
           </T>
           <T color={C.muted} size={14}>
             Tus reglas, metas, planes y el registro de operaciones quedan guardados para tu cuenta. Podés borrarlos

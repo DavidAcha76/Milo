@@ -25,7 +25,16 @@ export function Note({ children }) {
     </T>
   );
 }
-export function Entry({ label, value, onChange, keyboardType, placeholder, multiline = false, editable = true }) {
+export function Entry({
+  label,
+  value,
+  onChange,
+  onSubmit,
+  keyboardType,
+  placeholder,
+  multiline = false,
+  editable = true,
+}) {
   return (
     <View style={{ gap: 5 }}>
       <T size={14} weight="bold">
@@ -35,6 +44,8 @@ export function Entry({ label, value, onChange, keyboardType, placeholder, multi
         accessibilityLabel={label}
         value={value}
         onChangeText={onChange}
+        onSubmitEditing={multiline ? undefined : onSubmit}
+        returnKeyType={onSubmit && !multiline ? 'search' : undefined}
         keyboardType={keyboardType}
         placeholder={placeholder}
         placeholderTextColor={C.faint}

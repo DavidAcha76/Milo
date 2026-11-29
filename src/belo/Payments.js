@@ -140,7 +140,7 @@ export function Payment({ client, movement, mode, run, load = run, busy, tracker
       const balances = rows(
         await client.call('get_balances'),
         ['balances', 'currencies', 'items'],
-        'belo devolvió saldos que Praxis no pudo leer. Volvé a consultar.',
+        'belo devolvió saldos que Milo no pudo leer. Volvé a consultar.',
       );
       setBalanceNote(
         balances.map((b) => moneyText(b.balance ?? b.available ?? b.amount, b.currencyCode ?? b.currency)).join(' · '),
@@ -156,7 +156,7 @@ export function Payment({ client, movement, mode, run, load = run, busy, tracker
           const networks = rows(
             await client.call('get_transfer_networks', { currency: code }),
             ['networks', 'items'],
-            'belo devolvió redes que Praxis no pudo leer. Volvé a consultar.',
+            'belo devolvió redes que Milo no pudo leer. Volvé a consultar.',
           );
           const route = networks.find((row) => row.addressType === args.addressType && row.available === true);
           const units = decimalMinor(cleanAmount);
@@ -253,10 +253,10 @@ export function Payment({ client, movement, mode, run, load = run, busy, tracker
       title={mode === 'swap' ? 'Cotizar una conversión' : 'Preparar un pago nuevo'}
       hint={
         mode === 'repeat'
-          ? 'Revisá el destinatario. Praxis pide una cotización nueva para este pago.'
+          ? 'Revisá el destinatario. Milo pide una cotización nueva para este pago.'
           : mode === 'swap'
             ? 'Elegí la moneda que querés usar, la que querés recibir y el importe de origen.'
-            : 'Elegí el destino, la moneda y el importe. Praxis pide una cotización antes de solicitar la aprobación en belo.'
+            : 'Elegí el destino, la moneda y el importe. Milo pide una cotización antes de solicitar la aprobación en belo.'
       }
     >
       {mode === 'repeat' && (
@@ -281,7 +281,7 @@ export function Payment({ client, movement, mode, run, load = run, busy, tracker
                 const matches = rows(
                   result,
                   ['contacts', 'items'],
-                  'belo devolvió contactos que Praxis no pudo leer. Volvé a buscar.',
+                  'belo devolvió contactos que Milo no pudo leer. Volvé a buscar.',
                 );
                 setContacts(matches);
                 setDestinations([]);
@@ -331,7 +331,7 @@ export function Payment({ client, movement, mode, run, load = run, busy, tracker
                   rows(
                     result,
                     ['networks', 'items'],
-                    'belo devolvió redes que Praxis no pudo leer. Volvé a consultar.',
+                    'belo devolvió redes que Milo no pudo leer. Volvé a consultar.',
                   ).filter((item) => item.available === true),
                 );
               })

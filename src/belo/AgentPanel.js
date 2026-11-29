@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
-import { Button, T } from '../ui';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Button, C, T, focusRing } from '../ui';
 import {
   CAPABILITIES,
   evidenceFor,
@@ -11,7 +12,7 @@ import {
 } from '../../shared/belo-consultor.mjs';
 import { tagsFor } from '../../shared/belo-finance.mjs';
 import { cashPlan, profileTypes } from '../../shared/praxis-plans.mjs';
-import { Choices, Entry, Note, Panel, statusText } from './components';
+import { Entry, Note, Panel, line, statusText } from './components';
 import { codeOf } from './Goals';
 import { bucket, moneyText } from './MovementViews';
 
@@ -32,7 +33,7 @@ const guidance = {
   month: 'Elegí dos meses contiguos para comparar movimientos por moneda.',
   preferences: 'Podés guardar la moneda que querés usar al consultar.',
   rules: 'Podés elegir qué operaciones habilitar y fijar presupuesto, tope y mínimo por moneda.',
-  log: 'Cada operación que Praxis comprueba queda acá con su explicación.',
+  log: 'Cada operación que Milo comprueba queda acá con su explicación.',
 };
 const fallback =
   'Puedo ayudarte a consultar la cuenta conectada, recibir cripto, revisar un Pix, preparar un pago y seguir metas con los datos de belo.';
@@ -43,17 +44,32 @@ async function freshAccount(account) {
   return next;
 }
 
-export default function AgentPanel({ client, account, settingsRef, load, busy, openTab, pay, memory }) {
+export default function AgentPanel({ client, account, settingsRef, load, busy, openTab, pay, memory, onOpenReceipt }) {
   const [state, setState] = useState(memory.current);
-  const request = useRef(0);
-  const update = (patch) =>
-    setState((previous) => {
-      const next = { ...previous, ...patch };
-      memory.current = next;
-      return next;
-    });
+  const request = useRef(null);
+  function update(patch) {
+    const next = { ...memory.current, ...patch };
+    memory.current = next;
+    setState(next);
+  }
+  useEffect(
+    () => () => {
+      if (!request.current) return;
+      request.current = null;
+      memory.current = {
+        ...memory.current,
+        pending: false,
+        error: 'La consulta se interrumpió antes de recibir la respuesta.',
+      };
+    },
+    [memory],
+  );
 
-  function ask(value = state.question) {
+  function ask(value = memory.current.question, retry = false) {
+    value = value.trim();
+    if (!value || busy || request.current?.value === value) return;
+    // Una pregunta nueva reemplaza la respuesta pendiente, también si se resuelve sin consultar a belo.
+    request.current = null;
     const action = intent(value);
     const profile = settingsRef.current.book.profile;
     const message =
@@ -64,16 +80,38 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
         : action
           ? guidance[action]
           : fallback;
-    update({ question: value, intentAction: action, evidence: null, answer: message });
-    const ticket = ++request.current;
-    const answer = (task) =>
-      void load(async () => {
-        const result = await task();
-        if (result && ticket === request.current) update(result);
-      });
     const parsed = questionFilters(value);
     if (!parsed.currency && ['balances', 'verify'].includes(action))
       parsed.currency = settingsRef.current.book.preferences.currency || '';
+    update({
+      question: retry ? memory.current.question : value,
+      submitted: value,
+      intentAction: action,
+      filter: parsed,
+      evidence: null,
+      answer: message,
+      error: '',
+      pending: false,
+    });
+    const answer = (task) => {
+      const ticket = { value };
+      request.current = ticket;
+      update({ answer: '', pending: true });
+      void load(async () => {
+        try {
+          const result = await task();
+          if (ticket === request.current) update({ ...result, pending: false });
+        } catch (error) {
+          if (ticket === request.current)
+            update({
+              error: error?.message || 'No se pudo completar la consulta a belo.',
+              pending: false,
+            });
+        } finally {
+          if (ticket === request.current) request.current = null;
+        }
+      });
+    };
     const checkedAt = () => ({ checkedAt: new Date().toISOString() });
 
     if (action === 'cash') {
@@ -107,7 +145,7 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
                 : read.truncated
                   ? 'La consulta fue parcial. No encontré coincidencias entre los movimientos que pude revisar.'
                   : 'En los movimientos consultados no aparece un ingreso que coincida.',
-          evidence: { ...parsed, ...read, found },
+          evidence: { checkedAt: read.checkedAt, truncated: read.truncated, found: found.slice(0, 3) },
         };
       });
     }
@@ -127,7 +165,7 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
             ' · salidas ' +
             (bucket(summary.sent) || 'sin salidas identificadas') +
             '.',
-          evidence: { ...parsed, ...read },
+          evidence: { checkedAt: read.checkedAt, truncated: read.truncated },
         };
       });
     }
@@ -164,13 +202,11 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
   }
 
   function openIntent() {
-    const filter = questionFilters(state.question);
-    if (!filter.currency && state.intentAction === 'verify')
-      filter.currency = settingsRef.current.book.preferences.currency || '';
-    if (!/mes|hoy|días/i.test(state.question)) delete filter.days;
+    const filter = { ...state.filter };
+    if (!/mes|hoy|días/i.test(state.submitted)) delete filter.days;
     if (state.intentAction === 'pay') {
       return pay({
-        kind: /pix/i.test(state.question) ? 'pix' : 'transfer',
+        kind: /pix/i.test(state.submitted) ? 'pix' : 'transfer',
         amount: filter.amount || undefined,
         currency: filter.currency || undefined,
       });
@@ -178,42 +214,147 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
     return openTab(state.intentAction, filter);
   }
 
-  const { question, answer, intentAction, evidence } = state;
+  const { question, submitted, answer, intentAction, evidence, pending, error } = state;
+  const sameQueryPending = pending && question.trim() === submitted;
+  const hideAnswer = account.hidden && evidence && ['balances', 'goals', 'cash', 'review'].includes(intentAction);
   return (
     <Panel title="Consultor de finanzas" hint="Preguntá por tu cuenta de belo o elegí un recorrido.">
       <Entry
         label="Tu consulta"
         value={question}
         onChange={(value) => update({ question: value })}
+        onSubmit={() => ask()}
         placeholder="¿Me llegó un cobro?"
       />
-      <Button disabled={busy || !question.trim()} onPress={() => ask()}>
+      <Button disabled={busy || sameQueryPending || !question.trim()} onPress={() => ask()}>
         Consultar
       </Button>
-      <Choices
-        items={['verify', 'cash', 'projects', 'pending'].map((key) => [key, CAPABILITIES[key].prompt])}
-        onChange={(id) => ask(CAPABILITIES[id].prompt)}
-      />
-      {answer ? <T accessibilityLiveRegion="polite">{answer}</T> : null}
-      {evidence?.found?.slice(0, 3).map((m) => (
-        <Note key={m.id}>
-          {moneyText(m.amount, m.currency)} · {m.who || 'Remitente sin identificar'} ·{' '}
-          {statusText(m.status, m.approval)} · {m.date ? new Date(m.date).toLocaleDateString('es') : ''}
-        </Note>
-      ))}
-      {evidence && (
-        <Note>
-          Consultado {new Date(evidence.checkedAt).toLocaleString('es')}.
-          {evidence.truncated ? ' La búsqueda cubre parte del período.' : ''}
-        </Note>
-      )}
-      {intentAction && (
-        <Button small tone="outline" disabled={busy} onPress={openIntent}>
-          Abrir {CAPABILITIES[intentAction].title.toLowerCase()}
-        </Button>
-      )}
+      {submitted ? (
+        <View style={styles.result}>
+          <T size={14} weight="bold" color={C.green}>
+            Consulta · {submitted}
+          </T>
+          {pending && (
+            <View style={styles.pending} accessibilityLiveRegion="polite">
+              <ActivityIndicator size="small" color={C.green} />
+              <T size={14} color={C.muted}>
+                Consultando en belo…
+              </T>
+            </View>
+          )}
+          {answer ? (
+            <T accessibilityLiveRegion="polite">{hideAnswer ? 'Los importes están ocultos.' : answer}</T>
+          ) : null}
+          {error ? (
+            <>
+              <T size={14} color={C.danger} accessibilityLiveRegion="polite">
+                {error}
+              </T>
+              <Button small tone="outline" disabled={busy} onPress={() => ask(submitted, true)}>
+                Reintentar consulta
+              </Button>
+            </>
+          ) : null}
+          {evidence?.found?.map((m) => {
+            const name = m.who || 'Remitente sin identificar';
+            const date = new Date(m.date);
+            const details = [
+              statusText(m.status, m.approval),
+              m.date && Number.isFinite(date.getTime()) && date.toLocaleDateString('es'),
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            const amount = account.hidden ? '••••' : moneyText(m.amount, m.currency);
+            return (
+              <Pressable
+                key={m.id}
+                accessibilityRole="button"
+                accessibilityLabel={['Ver comprobante', name, !account.hidden && amount, details]
+                  .filter(Boolean)
+                  .join(', ')}
+                accessibilityState={{ disabled: busy }}
+                disabled={busy}
+                onPress={() => onOpenReceipt(m.id, state.filter)}
+                style={({ pressed, hovered, focused }) => [
+                  styles.receipt,
+                  hovered && styles.hover,
+                  pressed && styles.pressed,
+                  focused && focusRing,
+                ]}
+              >
+                <View style={styles.receiptCopy}>
+                  <T size={14} weight="bold">
+                    {name} · {amount}
+                  </T>
+                  <Note>{details}</Note>
+                </View>
+                <T size={13} weight="medium" color={C.green}>
+                  Ver comprobante
+                </T>
+              </Pressable>
+            );
+          })}
+          {evidence && (
+            <Note>
+              Consultado {new Date(evidence.checkedAt).toLocaleString('es')}.
+              {evidence.truncated ? ' La búsqueda cubre parte del período.' : ''}
+            </Note>
+          )}
+          {intentAction && !pending && (
+            <Button small tone="outline" disabled={busy} onPress={openIntent}>
+              Abrir {CAPABILITIES[intentAction].title.toLowerCase()}
+            </Button>
+          )}
+        </View>
+      ) : null}
+      <T size={14} weight="medium">
+        Preguntas sugeridas
+      </T>
+      <View style={line}>
+        {['verify', 'cash', 'projects', 'pending'].map((key) => {
+          const prompt = CAPABILITIES[key].prompt;
+          return (
+            <Button
+              key={key}
+              small
+              tone="outline"
+              disabled={busy || (pending && submitted === prompt)}
+              onPress={() => ask(prompt)}
+            >
+              {prompt}
+            </Button>
+          );
+        })}
+      </View>
     </Panel>
   );
 }
 
-export const emptyConversation = { question: '', answer: '', intentAction: null, evidence: null };
+export const emptyConversation = {
+  question: '',
+  submitted: '',
+  answer: '',
+  intentAction: null,
+  evidence: null,
+  filter: null,
+  pending: false,
+  error: '',
+};
+
+const styles = StyleSheet.create({
+  result: { backgroundColor: C.paper, borderRadius: 12, borderWidth: 1, borderColor: C.line, padding: 13, gap: 10 },
+  pending: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  receipt: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 48,
+    padding: 10,
+    backgroundColor: C.surface,
+    borderRadius: 9,
+  },
+  receiptCopy: { flexGrow: 1, flexBasis: 150, gap: 2 },
+  hover: { backgroundColor: C.soft },
+  pressed: { opacity: 0.75 },
+});

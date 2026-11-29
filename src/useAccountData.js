@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { rows } from '../shared/belo-consultor.mjs';
+import { range, readHistory, rows } from '../shared/belo-consultor.mjs';
 import { codeOf } from './belo/Goals';
 
-const balanceError = 'belo devolvió saldos que Praxis no pudo leer. Volvé a consultar.';
-const vaultError = 'belo devolvió alcancías que Praxis no pudo leer. Volvé a consultar.';
+const balanceError = 'belo devolvió saldos que Milo no pudo leer. Volvé a consultar.';
+const vaultError = 'belo devolvió alcancías que Milo no pudo leer. Volvé a consultar.';
 
 export function useAccountData(client) {
   const [state, setState] = useState(null);
@@ -51,5 +51,32 @@ export function useAccountData(client) {
     error: !!data?.balanceError,
     loading: !!client && !data,
     refresh,
+  };
+}
+
+export function useAccountActivity(client) {
+  const [snapshot, setSnapshot] = useState(null);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!client) {
+      setSnapshot(null);
+      return;
+    }
+    let active = true;
+    readHistory(client, range(7)).then(
+      (history) => active && setSnapshot({ client, revision, history }),
+      () => active && setSnapshot({ client, revision, error: true }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [client, revision]);
+  const current = client && snapshot?.client === client ? snapshot : null;
+  return {
+    movements: current?.history?.movements ?? [],
+    movementsTruncated: !!current?.history?.truncated,
+    movementsError: !!current?.error,
+    movementsLoading: !!client && current?.revision !== revision,
+    onRefreshMovements: () => setRevision((value) => value + 1),
   };
 }

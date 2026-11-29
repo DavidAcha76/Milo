@@ -41,7 +41,7 @@ export function settingsFrom(stored) {
     (stored.merchantRules !== undefined && !isObject(stored.merchantRules)) ||
     (stored.goals !== undefined && !Array.isArray(stored.goals))
   ) {
-    throw new Error('Praxis no pudo leer los planes y límites guardados de esta cuenta.');
+    throw new Error('Milo no pudo leer los planes y límites guardados de esta cuenta.');
   }
   return {
     ...initialSettings(),

@@ -127,7 +127,7 @@ export function networkName(network) {
 
 export function receiveInstructions(route, amount = '', demo = false) {
   const key = networkKey(route.network);
-  const brand = demo ? 'EJEMPLO DE PRAXIS · No enviar fondos' : 'Depósito en belo';
+  const brand = demo ? 'EJEMPLO DE MILO · No enviar fondos' : 'Depósito en belo';
   const text = [
     brand,
     'Moneda: ' + route.currency,

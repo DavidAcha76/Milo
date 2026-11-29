@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { C, T } from './ui';
 import { evidenceFor, range, readHistory, review, unwrap } from '../shared/belo-consultor.mjs';
 import {
@@ -55,6 +55,10 @@ export default function BeloWorkspace({
   client: baseClient,
   account,
   route,
+  initialMovementId,
+  onReturnToOrigin,
+  originLabel,
+  initialChannel,
   dashboard,
   onToolOpened,
   desktop = false,
@@ -96,8 +100,10 @@ export default function BeloWorkspace({
   const inflight = useRef(new Set());
   const errorFromLoad = useRef(false);
   const historyCache = useRef(new Map());
+  const pendingHistory = useRef(new Map());
   const historyRequest = useRef(0);
   const movementRequest = useRef(0);
+  const openedFromAccount = useRef(null);
   const conversation = useRef(emptyConversation);
   const currentTab = useRef('dashboard');
 
@@ -172,7 +178,7 @@ export default function BeloWorkspace({
           ? data
           : (data?.addresses ?? data?.depositAddresses ?? data?.items ?? data?.currencies);
         if (!parsed.length && !(Array.isArray(collection) && collection.length === 0)) {
-          throw new Error('belo devolvió datos de depósito que Praxis no pudo interpretar. Actualizá las rutas.');
+          throw new Error('belo devolvió datos de depósito que Milo no pudo interpretar. Actualizá las rutas.');
         }
         if (active.current) {
           setRoutes(parsed);
@@ -213,14 +219,6 @@ export default function BeloWorkspace({
         if (active.current && saved && !tracked.current) setTracker(saved, false);
       }
     })();
-    if (!route && !historyCache.current.has(historyKey(initialFields))) {
-      readHistory(client, range(initialFields.days))
-        .then((data) => {
-          if (!historyCache.current.has(historyKey(initialFields)))
-            historyCache.current.set(historyKey(initialFields), data);
-        })
-        .catch(() => {});
-    }
     return () => {
       active.current = false;
     };
@@ -228,8 +226,33 @@ export default function BeloWorkspace({
 
   useEffect(() => {
     const wanted = route ?? 'dashboard';
-    if (wanted !== currentTab.current) openTab(wanted);
-  }, [route]);
+    if (wanted !== currentTab.current) {
+      openTab(wanted, undefined, wanted === 'pay' && initialChannel === 'pix' ? { kind: 'pix' } : undefined);
+    }
+  }, [route, busy]);
+
+  useEffect(() => {
+    if (!initialMovementId) {
+      openedFromAccount.current = null;
+      return;
+    }
+    if (route !== 'review' || tab !== 'review' || openedFromAccount.current === initialMovementId) return;
+    openedFromAccount.current = initialMovementId;
+    void openMovement({ id: initialMovementId });
+  }, [initialMovementId, route, tab]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || tab === 'dashboard') return;
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!running.current) {
+        if (onReturnToOrigin) onReturnToOrigin();
+        else if (selected && ['verify', 'review'].includes(tab)) clearSelection();
+        else openTab('dashboard');
+      }
+      return true;
+    });
+    return () => listener.remove();
+  }, [tab, selected, onReturnToOrigin]);
 
   function saveSettings(update) {
     if (!store.ready) return Promise.resolve(false);
@@ -284,35 +307,47 @@ export default function BeloWorkspace({
     const code = currencyCode(filter.currency);
     const key = historyKey(filter);
     const ticket = ++historyRequest.current;
+    const current = () => active.current && currentTab.current === mode && ticket === historyRequest.current;
     const show = (data) => {
-      if (currentTab.current !== mode || ticket !== historyRequest.current) return;
+      if (!current()) return;
       setHistory(data);
       setSubmitted({ ...filter, currency: code, amount: plainAmount(filter.amount) || '' });
     };
-    if (historyCache.current.has(key)) show(historyCache.current.get(key));
-    try {
-      const data = await readHistory(client, {
+    show(historyCache.current.get(key) ?? null);
+    let pending = pendingHistory.current.get(key);
+    if (!pending) {
+      pending = readHistory(client, {
         ...range(filter.days, undefined, filter.period),
         ...(code ? { currency: code } : {}),
-      });
+      }).finally(() => pendingHistory.current.delete(key));
+      pendingHistory.current.set(key, pending);
+    }
+    try {
+      const data = await pending;
       historyCache.current.set(key, data);
       show(data);
     } catch (err) {
       historyCache.current.delete(key);
       show(null);
-      throw err;
+      if (current()) throw err;
     }
   }
 
+  function clearSelection() {
+    ++movementRequest.current;
+    setOpening(null);
+    setSelected(null);
+  }
+
   function openTab(mode, filter, draft) {
-    if (running.current && mode !== 'dashboard') return;
+    if (running.current) return;
     const longer = longerTools.includes(mode);
     const nextFields = { ...initialFields, ...(longer ? { days: 90 } : {}), ...filter };
     setPayDraft(draft ?? null);
     if (mode === 'pay') setChannel(draft?.kind ?? 'transfer');
     currentTab.current = mode;
     setTab(mode);
-    setSelected(null);
+    clearSelection();
     setHistory(null);
     setFields(nextFields);
     setSubmitted(nextFields);
@@ -341,7 +376,7 @@ export default function BeloWorkspace({
     return load(async () => {
       try {
         const current = getMovement(unwrap(await client.call('get_transaction', { transactionId: movement.id })));
-        if (ticket !== movementRequest.current) return;
+        if (!active.current || ticket !== movementRequest.current) return;
         if (!current || current.id !== movement.id) throw new Error('belo no devolvió el comprobante solicitado.');
         setSelected(current);
       } finally {
@@ -373,18 +408,36 @@ export default function BeloWorkspace({
     <OperationStatus {...payment} decision={settings.decisions.find((entry) => entry.id === tracker.id)} />
   );
   const activity = busy ? 'Procesando…' : loads > 0 ? 'Actualizando…' : null;
+  const consultation = (
+    <AgentPanel
+      client={client}
+      account={account}
+      settingsRef={settingsRef}
+      load={load}
+      busy={busy}
+      openTab={openTab}
+      onOpenReceipt={(id, filter) => {
+        if (running.current) return;
+        openTab('verify', filter);
+        void openMovement({ id });
+      }}
+      pay={pay}
+      memory={conversation}
+    />
+  );
 
   return (
     <View style={[styles.workspace, desktop && tab !== 'dashboard' && styles.desktopDetail]}>
       {tab === 'dashboard' ? (
-        dashboard(openTab, busy, status, activity)
+        dashboard(openTab, busy, status, activity, consultation)
       ) : (
         <ScreenHeading
           title={toolTitle(tab)}
           eyebrow="Consultor"
-          onBack={() => openTab('dashboard')}
+          onBack={onReturnToOrigin || (() => openTab('dashboard'))}
+          disabled={busy}
           desktop={desktop}
-          backLabel="Volver al consultor"
+          backLabel={originLabel ? 'Volver a ' + originLabel : 'Volver al consultor'}
           activity={activity}
         />
       )}
@@ -397,18 +450,7 @@ export default function BeloWorkspace({
           </View>
         ) : null}
       </Reveal>
-      {tab === 'agent' && (
-        <AgentPanel
-          client={client}
-          account={account}
-          settingsRef={settingsRef}
-          load={load}
-          busy={busy}
-          openTab={openTab}
-          pay={pay}
-          memory={conversation}
-        />
-      )}
+      {tab === 'agent' && consultation}
       {tab === 'receive' && (
         <>
           {routeError ? (
@@ -431,15 +473,17 @@ export default function BeloWorkspace({
       {['review', 'verify', 'split', 'repeat'].includes(tab) && (
         <>
           <Search
+            key={tab}
             fields={fields}
+            submitted={submitted}
             setFields={setFields}
             busy={busy}
             mode={tab}
-            submit={() =>
+            submit={(next) =>
               load(async () => {
-                setSelected(null);
-                await fetchHistory(fields, tab);
-              }, 'search')
+                clearSelection();
+                await fetchHistory(next, tab);
+              })
             }
           />
           {history && tab === 'review' && <Summary value={review(history, effectiveTags)} />}
@@ -469,28 +513,29 @@ export default function BeloWorkspace({
               <Payment key={selected.id} {...payment} movement={selected} mode="repeat" />
             ) : null}
           </Reveal>
-          {history && (
-            <MovementList
-              key={tab}
-              matches={matches}
-              tags={effectiveTags}
-              selected={selected}
-              opening={opening}
-              mode={tab}
-              open={openMovement}
-              saveTag={
-                store.ready
-                  ? (movement, tag, remember) =>
-                      saveSettings((s) => {
-                        const key = merchantCategoryKey(movement);
-                        const merchantRules = { ...s.merchantRules };
-                        if (remember && key) merchantRules[key] = { label: movement.who, category: tag };
-                        return { ...s, tags: { ...s.tags, [movement.id]: tag }, merchantRules };
-                      })
-                  : null
-              }
-            />
-          )}
+          <MovementList
+            key={tab}
+            loaded={!!history}
+            matches={matches}
+            tags={effectiveTags}
+            selected={selected}
+            opening={opening}
+            mode={tab}
+            open={openMovement}
+            busy={busy}
+            onClose={clearSelection}
+            saveTag={
+              store.ready
+                ? (movement, tag, remember) =>
+                    saveSettings((s) => {
+                      const key = merchantCategoryKey(movement);
+                      const merchantRules = { ...s.merchantRules };
+                      if (remember && key) merchantRules[key] = { label: movement.who, category: tag };
+                      return { ...s, tags: { ...s.tags, [movement.id]: tag }, merchantRules };
+                    })
+                : null
+            }
+          />
         </>
       )}
       {tab === 'goals' && (

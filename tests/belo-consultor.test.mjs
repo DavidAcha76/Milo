@@ -188,6 +188,10 @@ test('el consultor interpreta consultas acotadas y el historial advierte cuando 
     days: 7,
     text: 'María',
   });
+  for (const phrase of ['¿Me llegó un cobro de 300 USDC?', '¿Me llegaron 300 USDC?']) {
+    assert.equal(intent(phrase), 'verify');
+    assert.deepEqual(questionFilters(phrase), { amount: '300', currency: 'USDC', days: 7, text: '' });
+  }
   assert.equal(intent('Decime cómo invertir en Curve y abrir un bridge'), null);
   const client = {
     async call(name, { page }) {
@@ -256,7 +260,7 @@ test('quoteFrom completa el débito de una conversión', () => {
 
 test('el consultor lleva a reglas y registro', () => {
   assert.equal(intent('Quiero poner un límite de gasto'), 'rules');
-  assert.equal(intent('¿Qué decidió Praxis? Mostrame el registro'), 'log');
+  assert.equal(intent('¿Qué decidió Milo? Mostrame el registro'), 'log');
   assert.equal(intent('Quiero pagar por Pix'), 'pay');
 });
 

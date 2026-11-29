@@ -88,7 +88,7 @@ test('permite y registra', async () => {
 test('cotización desconocida', async () => {
   const { client, confirms } = setup();
   await assert.rejects(client.call('confirm_pix_payout', { transactionId: 'q9' }), {
-    message: 'Praxis no reconoce esta cotización. Cotizá de nuevo.',
+    message: 'Milo no reconoce esta cotización. Cotizá de nuevo.',
   });
   assert.equal(confirms(), 0);
 });
@@ -167,7 +167,7 @@ test('reglas que no se pueden leer bloquean', async () => {
     },
     {
       write: async () => {
-        throw new Error('Praxis no pudo cargar tus reglas.');
+        throw new Error('Milo no pudo cargar tus reglas.');
       },
     },
   );

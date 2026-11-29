@@ -88,11 +88,26 @@ export function T({ children, size = 15, color = C.ink, weight = 'regular', styl
   );
 }
 
-export function Button({ children, tone = 'primary', small = false, onPress, disabled = false, selected = undefined }) {
+/** @param {{ children: import('react').ReactNode, onPress: () => void, tone?: string, small?: boolean, disabled?: boolean, selected?: boolean, expanded?: boolean, accessibilityLabel?: string, ref?: import('react').Ref<import('react-native').View> }} props */
+export function Button({
+  children,
+  tone = 'primary',
+  small = false,
+  onPress,
+  disabled = false,
+  selected,
+  expanded,
+  accessibilityLabel,
+  ref,
+}) {
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled, ...(selected === undefined ? {} : { selected }) }}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: !!disabled, selected, expanded }}
+      aria-expanded={expanded}
+      aria-pressed={selected}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed, hovered, focused }) => [

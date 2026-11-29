@@ -16,7 +16,7 @@ async function readJson(parse) {
     return await parse();
   } catch (error) {
     if (error instanceof SyntaxError)
-      throw new Error('belo devolvió una respuesta que Praxis no pudo leer.', { cause: error });
+      throw new Error('belo devolvió una respuesta que Milo no pudo leer.', { cause: error });
     throw error;
   }
 }
@@ -66,7 +66,7 @@ function decodeTool(result) {
   if (result?.isError || data?.success === false || data?.ok === false || data?.error) {
     const code = String(data?.error?.code ?? data?.code ?? data?.type);
     if (/term|tos/i.test(code)) throw new Error('Revisá los términos de retiros Pix antes de cotizar.');
-    if (/permission|forbidden|scope/i.test(code)) throw new Error('Revisá los permisos concedidos a Praxis en belo.');
+    if (/permission|forbidden|scope/i.test(code)) throw new Error('Revisá los permisos concedidos a Milo en belo.');
     if (/expir/i.test(code)) throw new Error('La cotización venció. Prepará una nueva.');
     if (/insufficient/i.test(code)) throw new Error('El saldo informado por belo no alcanza para esta operación.');
     throw new Error('belo no pudo completar el pedido. Revisá los datos o consultá el estado de la operación.');
@@ -140,12 +140,12 @@ export function createMcpCore({ fetch, url, token, timeout = 25_000 }) {
 
   async function initialize() {
     const result = await send('initialize', {
-      clientInfo: { name: 'Praxis', version: '1.0.0' },
+      clientInfo: { name: 'Milo', version: '1.0.0' },
       protocolVersion: '2025-11-25',
       capabilities: {},
     });
     if (!versions.includes(result.protocolVersion)) {
-      throw new Error('La conexión de belo necesita una actualización de Praxis.');
+      throw new Error('La conexión de belo necesita una actualización de Milo.');
     }
     version = result.protocolVersion;
     await send('notifications/initialized', undefined, true);

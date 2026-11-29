@@ -13,7 +13,7 @@ export class ConflictError extends Error {
 
 export class AccountUnknownError extends Error {
   constructor() {
-    super('Praxis todavía no identificó tu cuenta para leer tus reglas. Abrí Recibir cripto para reintentar.');
+    super('Milo todavía no identificó tu cuenta para leer tus reglas. Abrí Recibir cripto para reintentar.');
     this.name = 'AccountUnknownError';
   }
 }

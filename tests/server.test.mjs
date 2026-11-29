@@ -126,7 +126,7 @@ async function testDatabaseUrl() {
 
 async function setup(options = {}) {
   const staticDir = await mkdtemp(path.join(tmpdir(), 'praxis-'));
-  await writeFile(path.join(staticDir, 'index.html'), '<!doctype html><title>Praxis</title>');
+  await writeFile(path.join(staticDir, 'index.html'), '<!doctype html><title>Milo</title>');
   const config = loadConfig({
     NODE_ENV: 'production',
     PUBLIC_URL: ORIGIN,

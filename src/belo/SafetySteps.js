@@ -110,7 +110,7 @@ export function SafetyGuide({ desktop = false }) {
     <View style={[card, styles.guide, desktop && styles.desktopGuide]}>
       <View style={styles.guideCopy}>
         <T size={20} weight="bold" accessibilityRole="header">
-          Cómo te protege Praxis
+          Cómo te protege Milo
         </T>
         <T size={14} color={C.muted}>
           Toda operación pasa por estos cinco pasos. Las que llegan a tus reglas quedan en el registro de decisiones,

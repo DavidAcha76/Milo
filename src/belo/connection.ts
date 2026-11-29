@@ -13,10 +13,10 @@ const SESSION_KEY = 'praxis.belo.session';
 const callbackPage = `<!doctype html><html lang="es"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Volver a Praxis</title>
+<title>Volver a Milo</title>
 <style>body{font:17px system-ui;background:#f5f5ee;color:#192325;margin:0;padding:32px}main{max-width:460px;margin:15vh auto}a{display:inline-block;color:#192325;background:#def5aa;padding:14px 20px;border-radius:12px;font-weight:650;text-decoration:none}</style>
-<main><h1>Volvé a Praxis</h1><p>Continuá en la app para completar la conexión.</p>
-<a href="${APP_CALLBACK}">Abrir Praxis</a></main>
+<main><h1>Volvé a Milo</h1><p>Continuá en la app para completar la conexión.</p>
+<a href="${APP_CALLBACK}">Abrir Milo</a></main>
 <script>history.replaceState(null, '', '${CALLBACK_PATH}');window.location.replace('${APP_CALLBACK}');</script></html>`;
 
 type LocalOAuthCallback = {
@@ -27,11 +27,11 @@ type LocalOAuthCallback = {
 
 export async function connectBelo(operations = false): Promise<BeloSession | null> {
   const bridge = requireOptionalNativeModule<LocalOAuthCallback>('LocalOAuthCallback');
-  if (!bridge) throw new Error('Instalá la compilación de desarrollo de Praxis para iniciar sesión con belo.');
+  if (!bridge) throw new Error('Instalá la compilación de desarrollo de Milo para iniciar sesión con belo.');
 
   const state = await oauthRandomHex();
   const port = await bridge.start(state, callbackPage).catch(() => {
-    throw new Error('No pudimos preparar el regreso a Praxis. Volvé a intentar.');
+    throw new Error('No pudimos preparar el regreso a Milo. Volvé a intentar.');
   });
   const redirect = `http://127.0.0.1:${port}${CALLBACK_PATH}`;
 
