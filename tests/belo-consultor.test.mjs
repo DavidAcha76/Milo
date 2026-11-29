@@ -149,3 +149,9 @@ test('quoteFrom completa el débito de una conversión', () => {
     'swap', { pairCode:'USDT/ARGt', quoteCurrency:'ARGt' }, 'USDT/ARGt', now);
   assert.deepEqual(quote.debits, [{ currency:'ARGt', amount:'1000.00' }]);
 });
+
+test('el consultor lleva a reglas y registro', () => {
+  assert.equal(intent('Quiero poner un límite de gasto'), 'rules');
+  assert.equal(intent('¿Qué decidió Praxis? Mostrame el registro'), 'log');
+  assert.equal(intent('Quiero pagar por Pix'), 'pay');
+});

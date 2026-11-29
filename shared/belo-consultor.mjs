@@ -18,6 +18,8 @@ export const CAPABILITIES = {
   pending: { title: 'Pendientes', prompt: '¿Qué tengo pendiente?', tools: ['list_transactions','get_transaction'] },
   month: { title: 'Cierre de mes', prompt: 'Quiero comparar el cierre de mes', tools: ['list_transactions'] },
   preferences: { title: 'Preferencias', prompt: 'Quiero elegir mi moneda preferida', tools: [] },
+  rules: { title: 'Reglas', prompt: 'Quiero poner límites a mis pagos', tools: [] },
+  log: { title: 'Registro', prompt: '¿Qué operaciones decidió Praxis?', tools: [] },
 };
 
 export function intent(text) {
@@ -31,6 +33,8 @@ export function intent(text) {
   if (/\b(proximo cobro|entre cobros|concili\w*|compromiso[s]?|vencimiento[s]?|factura[s]?)\b/.test(query)) return 'cash';
   if (/\b(preferencia[s]?|moneda preferida)\b/.test(query)) return 'preferences';
   if (/\b(divid\w*|repart\w*|reintegro)\b/.test(query) && /\bpix\b/.test(query)) return 'split';
+  if (/\b(regla[s]?|limite[s]?|presupuesto|tope[s]?|minimo)\b/.test(query)) return 'rules';
+  if (/\b(registro|auditoria|decisiones|decidio)\b/.test(query)) return 'log';
   if (/\b(repet\w*|otra vez|volver a pagar|mismo importe|mismo monto)\b/.test(query)) return 'repeat';
   if (/\b(pagar|transferir|enviar|retiro)\b/.test(query) && !/\b(tarjeta|servicio[s]?|programar|extern[oa])\b/.test(query)) return 'pay';
   if (/\b(meta[s]?|alcancia[s]?|ahorr\w*|rendimiento[s]?)\b/.test(query)) return 'goals';

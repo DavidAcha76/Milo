@@ -16,6 +16,7 @@ import CashPlanning from './belo/Plans';
 import ProjectPlans from './belo/ProjectPlans';
 import { FinancialProfiles, Remittance } from './belo/IncomePlans';
 import { MonthReview, Pending, Preferences } from './belo/ReviewTools';
+import { DecisionLog, RulesPanel } from './belo/Rules';
 import { bookFrom, cashPlan, linkReceipt, profileTypes, reconcileOperation, reserveOperation } from '../shared/praxis-plans.mjs';
 import { decisionsFrom, rulesFrom } from '../shared/praxis-rules.mjs';
 import { guardClient } from '../shared/praxis-guard.mjs';
@@ -28,7 +29,7 @@ const demoKey = 'praxis.belo.annotations.demo';
 const initialSettings = { tags:{}, merchantRules:{}, goals:[], incomePattern:'', coverageConfirmed:false, book:bookFrom(), rules:rulesFrom(), decisions:[] };
 const initialFields = { text:'', days:7, currency:'', amount:'', network:'', mode:'all' };
 const accountTabs = ['agent','receive','verify','review','pay','repeat','swap','balances'];
-const planTabs = ['projects','split','remittance','profiles','cash','pending','month','goals','preferences'];
+const planTabs = ['projects','split','remittance','profiles','cash','pending','month','goals','rules','log','preferences'];
 
 function BalanceList({ balances }) {
   return <Panel title="Saldos disponibles en belo">
@@ -278,6 +279,8 @@ export default function BeloWorkspace({ client: baseClient }) {
       pending:'Podés revisar aprobaciones en curso, cobros por conciliar y reintegros pendientes.',
       month:'Elegí dos meses contiguos para comparar movimientos por moneda.',
       preferences:'Podés guardar la moneda que querés usar al consultar.',
+      rules:'Podés elegir qué operaciones habilitar y fijar presupuesto, tope y mínimo por moneda.',
+      log:'Cada operación que Praxis comprueba queda acá con su explicación.',
     }[action] : 'Puedo ayudarte a consultar la cuenta conectada, recibir cripto, revisar un Pix, preparar un pago y seguir metas con los datos de belo.');
     const parsed = questionFilters(value);
     if(!parsed.currency&&['balances','verify'].includes(action)) parsed.currency=settingsRef.current.book.preferences.currency||'';
@@ -400,6 +403,9 @@ export default function BeloWorkspace({ client: baseClient }) {
     {tab==='month'&&<MonthReview settings={settings} fetchRange={(filter)=>readHistory(client,filter)} run={run} busy={busy} />}
     {tab==='pending'&&<Pending {...workflow} balances={balances} settings={settings} go={openTab}
       onReconcile={(entry,movement) => onMovement(movement,(current,verified) => linkReceipt(current,'commitments',entry.id,verified))} />}
+    {tab==='rules'&&<RulesPanel key={complete?'ready':'loading'} rules={settings.rules} decisions={settings.decisions} ready={complete} busy={busy}
+      onSave={(rules)=>saveSettings((s)=>({...s,rules}))} />}
+    {tab==='log'&&<DecisionLog decisions={settings.decisions} />}
     {tab==='preferences'&&<Preferences settings={settings} mutate={mutate} ready={complete} busy={busy}
       onForget={(key)=>saveSettings((s)=>({...s,merchantRules:Object.fromEntries(Object.entries(s.merchantRules).filter(([id])=>id!==key))}))} />}
   </View>;
