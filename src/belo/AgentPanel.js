@@ -12,6 +12,7 @@ import {
 } from '../../shared/belo-consultor.mjs';
 import { tagsFor } from '../../shared/belo-finance.mjs';
 import { cashPlan, profileTypes } from '../../shared/praxis-plans.mjs';
+import { askClaude, claudeAvailable } from './claude';
 import { Entry, Note, Panel, line, statusText } from './components';
 import { codeOf } from './Goals';
 import { bucket, moneyText } from './MovementViews';
@@ -46,7 +47,15 @@ async function freshAccount(account) {
 
 export default function AgentPanel({ client, account, settingsRef, load, busy, openTab, pay, memory, onOpenReceipt }) {
   const [state, setState] = useState(memory.current);
+  const [claudeOn, setClaudeOn] = useState(false);
   const request = useRef(null);
+  useEffect(() => {
+    let live = true;
+    void claudeAvailable().then((available) => live && setClaudeOn(available));
+    return () => {
+      live = false;
+    };
+  }, []);
   function update(patch) {
     const next = { ...memory.current, ...patch };
     memory.current = next;
@@ -59,6 +68,7 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
       memory.current = {
         ...memory.current,
         pending: false,
+        thinking: false,
         error: 'La consulta se interrumpió antes de recibir la respuesta.',
       };
     },
@@ -70,17 +80,47 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
     if (!value || busy || request.current?.value === value) return;
     // Una pregunta nueva reemplaza la respuesta pendiente, también si se resuelve sin consultar a belo.
     request.current = null;
-    const action = intent(value);
+    if (!claudeOn) return resolve(value, retry, null);
+    const ticket = { value };
+    request.current = ticket;
+    update({
+      question: retry ? memory.current.question : value,
+      submitted: value,
+      intentAction: null,
+      filter: null,
+      evidence: null,
+      answer: '',
+      cites: [],
+      error: '',
+      pending: true,
+      thinking: true,
+    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    void askClaude(value, settingsRef.current, controller.signal).then((model) => {
+      clearTimeout(timer);
+      if (ticket !== request.current) return;
+      request.current = null;
+      resolve(value, retry, model);
+    });
+  }
+
+  function resolve(value, retry, model) {
+    const action = model ? model.action : intent(value);
     const profile = settingsRef.current.book.profile;
     const message =
-      action === 'profiles'
+      model?.answer ??
+      (action === 'profiles'
         ? profile
           ? 'Tu perfil confirmado es ' + profileTypes[profile.type] + '. Elegí un ingreso para ver su reparto.'
           : 'Confirmá cómo recibís tus ingresos para calcular un reparto.'
         : action
           ? guidance[action]
-          : fallback;
-    const parsed = questionFilters(value);
+          : fallback);
+    const parsed = {
+      ...questionFilters(value),
+      ...Object.fromEntries(Object.entries(model?.filter ?? {}).filter(([, field]) => field !== '')),
+    };
     if (!parsed.currency && ['balances', 'verify'].includes(action))
       parsed.currency = settingsRef.current.book.preferences.currency || '';
     update({
@@ -90,8 +130,10 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
       filter: parsed,
       evidence: null,
       answer: message,
+      cites: model?.answer ? model.cites : [],
       error: '',
       pending: false,
+      thinking: false,
     });
     const answer = (task) => {
       const ticket = { value };
@@ -214,9 +256,14 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
     return openTab(state.intentAction, filter);
   }
 
-  const { question, submitted, answer, intentAction, evidence, pending, error } = state;
+  const { question, submitted, answer, intentAction, evidence, pending, error, thinking } = state;
+  const cites = state.cites ?? [];
   const sameQueryPending = pending && question.trim() === submitted;
-  const hideAnswer = account.hidden && evidence && ['balances', 'goals', 'cash', 'review'].includes(intentAction);
+  const hideAnswer =
+    account.hidden &&
+    ((evidence && ['balances', 'goals', 'cash', 'review'].includes(intentAction)) ||
+      (cites.length > 0 && /\d/.test(answer)));
+  const cited = cites.map((id) => settingsRef.current.decisions.find((entry) => entry.id === id)).filter(Boolean);
   return (
     <Panel title="Consultor de finanzas" hint="Preguntá por tu cuenta de belo o elegí un recorrido.">
       <Entry
@@ -226,6 +273,7 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
         onSubmit={() => ask()}
         placeholder="¿Me llegó un cobro?"
       />
+      {claudeOn && <Note>Las preguntas, tus reglas y tu registro se procesan con Claude, de Anthropic.</Note>}
       <Button disabled={busy || sameQueryPending || !question.trim()} onPress={() => ask()}>
         Consultar
       </Button>
@@ -238,7 +286,7 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
             <View style={styles.pending} accessibilityLiveRegion="polite">
               <ActivityIndicator size="small" color={C.green} />
               <T size={14} color={C.muted}>
-                Consultando en belo…
+                {thinking ? 'Interpretando tu consulta…' : 'Consultando en belo…'}
               </T>
             </View>
           )}
@@ -255,6 +303,20 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
               </Button>
             </>
           ) : null}
+          {cited.map((entry) => (
+            <Button
+              key={entry.id}
+              small
+              tone="outline"
+              disabled={busy}
+              accessibilityLabel={
+                'Ver en el registro: ' + entry.title + ', ' + new Date(entry.at).toLocaleDateString('es')
+              }
+              onPress={() => openTab('log')}
+            >
+              {'Ver en el registro · ' + entry.title + ' · ' + new Date(entry.at).toLocaleDateString('es')}
+            </Button>
+          ))}
           {evidence?.found?.map((m) => {
             const name = m.who || 'Remitente sin identificar';
             const date = new Date(m.date);
@@ -338,6 +400,8 @@ export const emptyConversation = {
   evidence: null,
   filter: null,
   pending: false,
+  thinking: false,
+  cites: [],
   error: '',
 };
 

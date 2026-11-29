@@ -60,7 +60,9 @@ Probá con una de estas preguntas:
 - Quiero repartir un anticipo de proyecto
 - ¿Qué tengo pendiente?
 
-El consultor reconoce de qué estás hablando por las palabras que usás. No inventa respuestas: cuando da un dato, lo saca de tu cuenta de belo en ese momento y te dice cuándo lo consultó.
+En la web, el consultor entiende tu pregunta con Claude, el modelo de lenguaje de Anthropic, así que podés escribir como hablás («quiero pagarle 20 USDC a Ana», «mandale plata a Luz»). Debajo de la consulta lo avisa: las preguntas, tus reglas y tu registro se procesan con Claude. Si el modelo no está disponible o tarda, el consultor reconoce la pregunta por las palabras que usás, como en la app del teléfono. No inventa respuestas: cuando da un dato de tu cuenta, lo saca de belo en ese momento y te dice cuándo lo consultó.
+
+También responde preguntas sobre tus **Reglas** y tu **Registro**, por ejemplo «¿por qué se bloqueó el pago a Ana?» o «¿cuánto me queda del presupuesto de USDC?». La respuesta usa solo tus reglas y las decisiones guardadas, y debajo aparece un botón por cada operación en la que se basó, que abre el Registro. Milo descarta cualquier respuesta con una cifra que no esté en esos datos.
 
 ### Qué entiende y qué hace
 
