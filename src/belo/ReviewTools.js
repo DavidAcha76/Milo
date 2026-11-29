@@ -63,7 +63,7 @@ export function MonthReview({ settings, fetchRange, run, busy }) {
   return (
     <View style={{ gap: 14 }}>
       <Panel
-        title="Cierre de mes"
+        title="Elegí el mes a comparar"
         hint="Compará entradas, salidas y comisiones por moneda. El detalle de belo se puede compartir como CSV."
       >
         <Choices

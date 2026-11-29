@@ -18,7 +18,7 @@ export default function Receive({ routes, live, run, verify, routeState, onRefre
   const details = route ? receiveInstructions(route, validAmount || '', !live) : null;
   return (
     <Panel
-      title="Recibir cripto"
+      title="Dirección de depósito"
       hint="Elegí la moneda y la red que usará quien te envía. Podés compartir los datos juntos o copiar la dirección."
     >
       {routeState === 'loading' ? <Note>Consultando monedas y redes de depósito en belo…</Note> : null}
