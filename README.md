@@ -11,6 +11,14 @@ npm run web
 
 Abrí la dirección local que muestra Expo y elegí **Consultor**. También podés usar el parámetro `?vista=consultor`. El login vuelve a esa misma pestaña y la sesión dura hasta su vencimiento o hasta que recargues o cierres la página. Metro reenvía las llamadas de belo desde el servidor local. [Expo para web](https://docs.expo.dev/workflow/web/)
 
+## Reglas y registro
+
+En **Reglas** elegí qué operaciones puede preparar Praxis (Pix, transferencia, conversión) y fijá, por moneda, un presupuesto del mes, un tope por operación y un mínimo a conservar. Un campo vacío no pone límite. Al cotizar, Praxis compara la operación con tus reglas, el saldo y los compromisos de **Entre cobros**. Si incumple una regla, la pantalla muestra el motivo y el máximo permitido, y el botón de aprobación queda deshabilitado. **Registro** muestra cada operación comprobada, bloqueada, solicitada, completada o rechazada, con una explicación en lenguaje simple.
+
+Para probarlo con una cuenta de ejemplo nueva (1.000 USDC), fijá un mínimo de 950 USDC y cotizá una transferencia de 100 USDC: Praxis la bloquea e indica que podés pagar hasta 50 USDC.
+
+Praxis comprueba las reglas en la app antes de pedir la aprobación, y belo exige la aprobación de la persona. La comprobación en un servidor propio queda como paso siguiente.
+
 ## Probar en el teléfono
 
 Usá Node.js 22.13+, 24.3+ o 26+. Para compilar en Android instalá JDK 17, la plataforma Android 37, Build Tools 37.0.0 y el NDK 27.1.12297006 con sus licencias desde Android Studio. Usá un teléfono o emulador para abrir la app. Para iOS necesitás macOS y Xcode.
