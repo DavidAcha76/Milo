@@ -60,6 +60,7 @@ export function StepStrip({ entry, desktop = false }) {
   const headline = stepsHeadline(steps);
   const stuck = steps.findIndex((step) => step.state === 'stopped' || step.state === 'waiting');
   const [open, setOpen] = useState(stuck < 0 ? null : stuck);
+  const detailId = 'detalle-' + entry.id;
   return (
     <View style={styles.strip}>
       <View style={styles.track}>
@@ -69,6 +70,7 @@ export function StepStrip({ entry, desktop = false }) {
             accessibilityRole="button"
             accessibilityLabel={'Paso ' + (index + 1) + ', ' + step.title + ': ' + stateNames[step.state]}
             aria-expanded={open === index}
+            aria-controls={detailId}
             onPress={() => setOpen(open === index ? null : index)}
             style={({ pressed, focused }) => [styles.step, focused && focusRing, pressed && styles.pressed]}
           >
@@ -95,7 +97,10 @@ export function StepStrip({ entry, desktop = false }) {
       <T size={14} weight="bold">
         {headline}
       </T>
-      {open !== null ? <StepDetail key={open} number={open + 1} step={steps[open]} named={open === stuck} /> : null}
+      {/* Polite live region: a step opened later is read aloud; the one open on first render is not. */}
+      <View id={detailId} aria-live="polite">
+        {open !== null ? <StepDetail key={open} number={open + 1} step={steps[open]} named={open === stuck} /> : null}
+      </View>
     </View>
   );
 }
