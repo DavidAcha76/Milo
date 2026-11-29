@@ -1,0 +1,10 @@
+dist
+.expo
+.data
+android
+ios
+node_modules
+assets
+package-lock.json
+*.md
+web-build

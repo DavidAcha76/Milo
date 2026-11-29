@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "checkJs": true, "noImplicitAny": false, "strictNullChecks": false, "types": ["node"] },
+  "include": ["shared/**/*.mjs", "server/**/*.mjs"]
+}

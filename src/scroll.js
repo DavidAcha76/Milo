@@ -14,12 +14,20 @@ export function Reveal({ on, children, offset = 12 }) {
     if (!on || on === previous) return;
     const frame = requestAnimationFrame(() => {
       if (!self.current || !content.current || !scroll.current) return;
-      self.current.measureLayout(content.current, (_x, y) => {
-        scroll.current?.scrollTo({ y: Math.max(0, y - offset), animated: true });
-      }, () => {});
+      self.current.measureLayout(
+        content.current,
+        (_x, y) => {
+          scroll.current?.scrollTo({ y: Math.max(0, y - offset), animated: true });
+        },
+        () => {},
+      );
     });
     return () => cancelAnimationFrame(frame);
   }, [on]);
   if (React.Children.toArray(children).length === 0) return null;
-  return <View ref={self} collapsable={false}>{children}</View>;
+  return (
+    <View ref={self} collapsable={false}>
+      {children}
+    </View>
+  );
 }
