@@ -1,55 +1,58 @@
-import { finishBeloLogin, oauthRandomHex, prepareBeloLogin, type BeloLogin, type BeloSession } from './oauth';
+import type { BeloSession, LoginMode } from './oauth';
+import { api } from './api';
 
-export type { BeloSession } from './oauth';
-export const MCP_URL = '/praxis/belo/catalog';
-const PENDING_KEY = 'praxis.belo.login';
-const LOGIN_TIMEOUT = 15 * 60 * 1000;
-type PendingLogin = BeloLogin & { startedAt: number };
+export type { BeloSession, LoginMode } from './oauth';
+export const MCP_URL = '/api/belo';
 
-let session: BeloSession | null = null;
-let completing: Promise<BeloSession | null> | null = null;
+type ServerSession = { connected: boolean; loginMode: LoginMode; scopes: string[]; expiresAt: number | null };
 
-export async function connectBelo(operations = false): Promise<BeloSession | null> {
-  const { hostname, origin, protocol } = window.location;
-  if (protocol !== 'http:' || (hostname !== '127.0.0.1' && hostname !== 'localhost')) {
-    throw new Error('Abrí Praxis desde la dirección local de Expo para conectar belo.');
-  }
+let mode: LoginMode = 'redirect';
 
-  const { url, attempt } = await prepareBeloLogin(`${origin}/`, await oauthRandomHex(), operations);
-  const pending: PendingLogin = { ...attempt, startedAt: Date.now() };
-  sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending));
-  window.location.assign(url);
-  return null;
+const loginMessages: Record<string, string> = {
+  failed: 'belo no completó el inicio de sesión. Volvé a intentar.',
+  cancelled: 'Cancelaste el inicio de sesión en belo.',
+  unavailable: 'No pudimos iniciar la conexión con belo. Intentá de nuevo en un momento.',
+};
+
+export function loginNotice(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const result = params.get('login');
+  if (!result) return null;
+  params.delete('login');
+  const query = params.toString();
+  window.history.replaceState(window.history.state, '', window.location.pathname + (query ? '?' + query : ''));
+  return loginMessages[result] ?? null;
+}
+
+export function loginMode(): LoginMode {
+  return mode;
 }
 
 export async function loadBeloSession(): Promise<BeloSession | null> {
-  if (completing) return completing;
-  const callback = new URL(window.location.href);
-  if (!callback.searchParams.has('code') && !callback.searchParams.has('error')) {
-    return session && session.expiresAt > Date.now() ? session : null;
-  }
-
-  window.history.replaceState(null, '', '/');
-  const stored = sessionStorage.getItem(PENDING_KEY);
-  sessionStorage.removeItem(PENDING_KEY);
-  const pending: PendingLogin | null = stored ? JSON.parse(stored) : null;
-  if (!pending || pending.redirect !== `${window.location.origin}/` || !Number.isFinite(pending.startedAt) ||
-      Date.now() - pending.startedAt >= LOGIN_TIMEOUT) {
-    throw new Error('El intento de conexión venció. Volvé a conectar belo.');
-  }
-
-  completing = finishBeloLogin(callback.toString(), pending).then(connected => {
-    session = connected;
-    return connected;
-  }).finally(() => { completing = null; });
-  return completing;
+  const session: ServerSession = await api('/api/session');
+  mode = session.loginMode === 'paste' ? 'paste' : 'redirect';
+  if (!session.connected || !session.expiresAt) return null;
+  return { remote: true, expiresAt: session.expiresAt, scopes: session.scopes };
 }
 
-export async function saveBeloSession(connection: BeloSession) {
-  session = connection;
+export async function connectBelo(operations = false): Promise<BeloSession | null> {
+  const url = '/auth/login' + (operations ? '?operations=1' : '');
+  if (mode === 'paste') window.open(url, '_blank', 'noopener');
+  else window.location.assign(url);
+  return null;
 }
+
+export async function completePastedLogin(callback: string): Promise<BeloSession | null> {
+  const result: { connected: boolean } = await api('/auth/paste', { method: 'POST', body: { url: callback } });
+  return result.connected ? loadBeloSession() : null;
+}
+
+export async function saveBeloSession(_session: BeloSession) {}
 
 export async function clearBeloSession() {
-  session = null;
-  sessionStorage.removeItem(PENDING_KEY);
+  await api('/auth/logout', { method: 'POST' });
+}
+
+export async function forgetSavedData() {
+  await api('/api/forget', { method: 'POST' });
 }

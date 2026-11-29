@@ -1,9 +1,10 @@
 import { requireOptionalNativeModule } from 'expo';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
-import { finishBeloLogin, oauthRandomHex, prepareBeloLogin, type BeloSession } from './oauth';
+import { finishBeloLogin, oauthRandomHex, prepareBeloLogin, type BeloSession, type LoginMode } from './oauth';
+import { forgetLocalData } from './localData';
 
-export type { BeloSession } from './oauth';
+export type { BeloSession, LoginMode } from './oauth';
 export const MCP_URL = 'https://b2b.belo.app/mcp';
 const CALLBACK_PATH = '/oauth/callback';
 const APP_CALLBACK = 'app.praxis.belo://oauth/callback';
@@ -57,10 +58,14 @@ export async function loadBeloSession(): Promise<BeloSession | null> {
 
   try {
     const session = JSON.parse(saved);
-    if (typeof session?.accessToken === 'string' && session.accessToken &&
-        typeof session.expiresAt === 'number' && session.expiresAt > Date.now()) return session;
-  } catch {
-  }
+    if (
+      typeof session?.accessToken === 'string' &&
+      session.accessToken &&
+      typeof session.expiresAt === 'number' &&
+      session.expiresAt > Date.now()
+    )
+      return session;
+  } catch {}
   await clearBeloSession();
   return null;
 }
@@ -73,4 +78,20 @@ export async function saveBeloSession(session: BeloSession) {
 
 export async function clearBeloSession() {
   await SecureStore.deleteItemAsync(SESSION_KEY);
+}
+
+export function loginNotice(): string | null {
+  return null;
+}
+
+export function loginMode(): LoginMode {
+  return 'redirect';
+}
+
+export async function completePastedLogin(_callback: string): Promise<BeloSession | null> {
+  throw new Error('Esta forma de conexión solo está disponible en la web.');
+}
+
+export async function forgetSavedData() {
+  await forgetLocalData();
 }
