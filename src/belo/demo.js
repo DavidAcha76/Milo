@@ -127,6 +127,7 @@ export function demoBelo(clock = () => new Date()) {
     { currency: 'MEXt', balance: '0.00' },
   ];
   const quotes = new Map();
+  const waiting = new Map();
   let completed = new Map();
   let loading;
   const restoreLedger = () =>
@@ -138,8 +139,53 @@ export function demoBelo(clock = () => new Date()) {
         completed = new Map(value.completed.map((row) => [row.id, row]));
       }
     }));
+  // Stands in for the person approving in the belo app: only then does the example balance move.
+  async function settle(quote) {
+    const debit = quote.debits[0];
+    const held = decimalMinor(balances.find((row) => row.currency === debit.currency)?.balance) || 0n;
+    if (held < decimalMinor(debit.amount)) throw new Error('El saldo de ejemplo cambió. Cotizá de nuevo.');
+    let nextBalances = balances.map((row) =>
+      row.currency === debit.currency ? { ...row, balance: fromMinor(held - decimalMinor(debit.amount)) } : row,
+    );
+    if (quote.kind === 'swap') {
+      const target = nextBalances.find((row) => row.currency === quote.currency);
+      if (target)
+        nextBalances = nextBalances.map((row) =>
+          row === target ? { ...row, balance: fromMinor(decimalMinor(row.balance) + decimalMinor(quote.amount)) } : row,
+        );
+      else nextBalances = [...nextBalances, { currency: quote.currency, balance: quote.amount }];
+    }
+    const transaction = {
+      id: quote.id,
+      date: date(0),
+      type: quote.kind === 'swap' ? 'SWAP' : quote.kind === 'pix' ? 'PIX_PAYOUT' : 'TRANSFER_SENT',
+      status: 'success',
+      amount: quote.amount,
+      currency: quote.currency,
+      metadata: { address: quote.address, addressType: quote.addressType },
+      receipt: {
+        counterparty: { name: quote.recipientName },
+        debits: quote.debits,
+        fee: quote.fee,
+        bankReference: quote.id.toUpperCase(),
+      },
+    };
+    await AsyncStorage.setItem(
+      ledgerKey,
+      JSON.stringify({ balances: nextBalances, completed: [...completed.values(), transaction] }),
+    );
+    balances = nextBalances;
+    completed.set(quote.id, transaction);
+  }
   return {
     live: false,
+    async approve(id) {
+      await restoreLedger();
+      const quote = waiting.get(id);
+      if (!quote) throw new Error('No hay una operación de ejemplo esperando aprobación.');
+      await settle(quote);
+      waiting.delete(id);
+    },
     scopes: ['transfers:initiate', 'pix:read', 'pix:write', 'swaps:execute'],
     async call(name, args = {}) {
       await restoreLedger();
@@ -158,6 +204,7 @@ export function demoBelo(clock = () => new Date()) {
           return { data: matches, pagination: { nextPage: null, total: matches.length } };
         }
         case 'get_transaction':
+          if (waiting.has(args.transactionId)) return { data: { id: args.transactionId, status: 'awaiting_approval' } };
           return { data: completed.get(args.transactionId) ?? history.find((r) => r.id === args.transactionId) };
         case 'list_contacts':
           return {
@@ -217,46 +264,12 @@ export function demoBelo(clock = () => new Date()) {
         case 'confirm_swap': {
           const quote = quotes.get(args.transactionId);
           if (!quote) throw new Error('La cotización de ejemplo venció.');
-          if (!completed.has(quote.id)) {
-            const debit = quote.debits[0];
-            const held = decimalMinor(balances.find((row) => row.currency === debit.currency)?.balance) || 0n;
-            if (held < decimalMinor(debit.amount)) throw new Error('El saldo de ejemplo cambió. Cotizá de nuevo.');
-            let nextBalances = balances.map((row) =>
-              row.currency === debit.currency ? { ...row, balance: fromMinor(held - decimalMinor(debit.amount)) } : row,
-            );
-            if (quote.kind === 'swap') {
-              const target = nextBalances.find((row) => row.currency === quote.currency);
-              if (target)
-                nextBalances = nextBalances.map((row) =>
-                  row === target
-                    ? { ...row, balance: fromMinor(decimalMinor(row.balance) + decimalMinor(quote.amount)) }
-                    : row,
-                );
-              else nextBalances = [...nextBalances, { currency: quote.currency, balance: quote.amount }];
-            }
-            const transaction = {
-              id: quote.id,
-              date: date(0),
-              type: quote.kind === 'swap' ? 'SWAP' : quote.kind === 'pix' ? 'PIX_PAYOUT' : 'TRANSFER_SENT',
-              status: 'success',
-              amount: quote.amount,
-              currency: quote.currency,
-              metadata: { address: quote.address, addressType: quote.addressType },
-              receipt: {
-                counterparty: { name: quote.recipientName },
-                debits: quote.debits,
-                fee: quote.fee,
-                bankReference: quote.id.toUpperCase(),
-              },
-            };
-            await AsyncStorage.setItem(
-              ledgerKey,
-              JSON.stringify({ balances: nextBalances, completed: [...completed.values(), transaction] }),
-            );
-            balances = nextBalances;
-            completed.set(quote.id, transaction);
-          }
-          return { data: { status: 'pending' } };
+          if (completed.has(quote.id)) return { data: { id: quote.id, status: 'success' } };
+          const debit = quote.debits[0];
+          const held = decimalMinor(balances.find((row) => row.currency === debit.currency)?.balance) || 0n;
+          if (held < decimalMinor(debit.amount)) throw new Error('El saldo de ejemplo cambió. Cotizá de nuevo.');
+          waiting.set(quote.id, quote);
+          return { data: { id: quote.id, status: 'awaiting_approval' } };
         }
         default:
           throw new Error('Herramienta fuera del catálogo de ejemplo.');

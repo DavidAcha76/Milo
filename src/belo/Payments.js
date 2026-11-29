@@ -525,9 +525,23 @@ export function OperationStatus({ client, tracker, setTracker, run, load = run, 
       {tracker.link && !closed.has(tracker.status) && (
         <Button onPress={() => run(() => openBelo(tracker.link))}>Abrir aprobación en belo</Button>
       )}
-      {tracker.status === 'awaiting_approval' && !tracker.link && (
-        <Note>Revisá la notificación de aprobación en la app de belo.</Note>
-      )}
+      {tracker.status === 'awaiting_approval' &&
+        !tracker.link &&
+        (client.approve ? (
+          <Button
+            disabled={busy}
+            onPress={() =>
+              load(async () => {
+                await client.approve(tracker.id);
+                setTracker(await reviewStatus(client, tracker));
+              }, 'status')
+            }
+          >
+            Aprobar en la demo
+          </Button>
+        ) : (
+          <Note>Revisá la notificación de aprobación en la app de belo.</Note>
+        ))}
       <Button
         small
         tone="outline"
