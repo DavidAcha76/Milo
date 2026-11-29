@@ -1,10 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 import { C, T, card } from '../ui';
-import { moneyText } from './MovementViews';
 import { SAFETY_STEPS, decisionSteps, stepsHeadline } from '../../shared/praxis-rules.mjs';
 
 const stateNames = { passed: 'pasado', stopped: 'detenido', waiting: 'esperando', pending: 'no alcanzado' };
-const headlineColor = { stopped: C.danger, waiting: C.green };
 
 function Marker({ number, state }) {
   return (
@@ -17,9 +15,8 @@ function Marker({ number, state }) {
 }
 
 export function StepStrip({ entry, desktop = false }) {
-  const steps = decisionSteps(entry, moneyText);
+  const steps = decisionSteps(entry);
   const headline = stepsHeadline(steps);
-  const focus = steps.find((step) => step.state === 'stopped' || step.state === 'waiting') ?? steps[steps.length - 1];
   const label = [
     headline,
     ...steps.map((step, index) => 'Paso ' + (index + 1) + ', ' + step.title + ': ' + stateNames[step.state]),
@@ -48,14 +45,9 @@ export function StepStrip({ entry, desktop = false }) {
           </View>
         ))}
       </View>
-      <T size={14} weight="bold" color={headlineColor[focus.state] ?? C.ink}>
+      <T size={14} weight="bold">
         {headline}
       </T>
-      {focus.note ? (
-        <T size={14} color={C.muted}>
-          {focus.note}
-        </T>
-      ) : null}
     </View>
   );
 }

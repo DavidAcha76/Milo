@@ -109,8 +109,11 @@ export function DecisionLog({ decisions, desktop = false }) {
   return (
     <Panel title="Registro de decisiones" hint="Cada operación que Praxis comprueba queda acá con su explicación.">
       {decisions.length === 0 && <Note>Todavía no hay decisiones registradas.</Note>}
-      {decisions.map((entry) => (
-        <View key={entry.id} style={{ gap: 4 }}>
+      {decisions.map((entry, index) => (
+        <View
+          key={entry.id}
+          style={[{ gap: 4 }, index > 0 && { borderTopWidth: 1, borderColor: C.line, paddingTop: 16 }]}
+        >
           <T weight="bold" color={entry.status === 'blocked' ? C.danger : C.ink}>
             {statusNames[entry.status]}
           </T>

@@ -338,36 +338,9 @@ const journeys = {
   success: ['passed', 'passed', 'passed', 'passed', 'passed'],
 };
 
-function stepNotes(entry, money) {
-  const allowed = Array.isArray(entry.allowedBy) && entry.allowedBy.length;
-  if (entry.status === 'blocked')
-    return { rules: entry.reasons?.length ? entry.reasons.join(' ') : 'Praxis la bloqueó por tus reglas.' };
-  if (entry.status === 'requested')
-    return {
-      rules: allowed ? 'Permitida por: ' + entry.allowedBy.join(', ') + '.' : '',
-      approval: 'Esperando que la apruebes en belo.',
-    };
-  if (entry.status === 'failed') return { approval: 'belo la rechazó o no la completó.' };
-  if (entry.status === 'expired') return { approval: 'La aprobación venció.' };
-  if (entry.status === 'success')
-    return {
-      result:
-        entry.leftSettled && Array.isArray(entry.left)
-          ? 'Saldo real después: ' + entry.left.map((row) => money(row.amount, row.currency)).join(' · ') + '.'
-          : 'belo la completó.',
-    };
-  return {};
-}
-
-export function decisionSteps(entry, money = plainMoney) {
+export function decisionSteps(entry) {
   const states = journeys[entry.status] ?? SAFETY_STEPS.map(() => 'pending');
-  const notes = stepNotes(entry, money);
-  return SAFETY_STEPS.map((step, index) => ({
-    id: step.id,
-    title: step.title,
-    state: states[index],
-    note: notes[step.id] ?? '',
-  }));
+  return SAFETY_STEPS.map((step, index) => ({ id: step.id, title: step.title, state: states[index] }));
 }
 
 export function stepsHeadline(steps) {
