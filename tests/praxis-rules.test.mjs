@@ -408,6 +408,16 @@ const logged = (status, extra = {}) => ({
   ...extra,
 });
 const states = (steps) => steps.map((step) => step.state);
+// Saved before allowedBy, left and leftSettled existed, and before checked always held 'operation'.
+const old = {
+  id: 'q0',
+  at: '2026-10-01T00:00:00.000Z',
+  kind: 'transfer',
+  title: 'Ana',
+  debits: [],
+  checked: [],
+  reasons: [],
+};
 
 test('SAFETY_STEPS tiene los cinco pasos en orden', () => {
   assert.deepEqual(
@@ -446,15 +456,6 @@ test('completada con saldo leído', () => {
 });
 
 test('decisión vieja sin campos opcionales', () => {
-  const old = {
-    id: 'q0',
-    at: '2026-10-01T00:00:00.000Z',
-    kind: 'transfer',
-    title: 'Ana',
-    debits: [],
-    checked: [],
-    reasons: [],
-  };
   assert.deepEqual(states(decisionSteps({ ...old, status: 'success' })), [
     'passed',
     'passed',
@@ -509,17 +510,19 @@ test('detalle de rechazada y vencida', () => {
 });
 
 test('decisión vieja completada no afirma reglas', () => {
-  const old = {
-    id: 'q0',
-    at: '2026-10-01T00:00:00.000Z',
-    kind: 'transfer',
-    title: 'Ana',
-    debits: [],
-    checked: [],
-    reasons: [],
-    status: 'success',
-  };
-  assert.equal(decisionSteps(old)[2].detail, SAFETY_STEPS[2].guarantee);
+  assert.equal(decisionSteps({ ...old, status: 'success' })[2].detail, SAFETY_STEPS[2].guarantee);
+});
+
+test('decisión vieja pendiente no afirma reglas', () => {
+  const requested = { ...old, status: 'requested' };
+  assert.equal(decisionSteps(requested)[2].detail, SAFETY_STEPS[2].guarantee);
+  assert.doesNotMatch(describeDecision(requested), /Reglas comprobadas/);
+});
+
+test('rechazada y vencida muestran las reglas que la permitieron', () => {
+  const allowed = 'Lo permitieron tus reglas: operación habilitada. No tenés límites para esta moneda.';
+  assert.equal(decisionSteps(logged('failed', { allowedBy: ['operación habilitada'] }))[2].detail, allowed);
+  assert.equal(decisionSteps(logged('expired', { allowedBy: ['operación habilitada'] }))[2].detail, allowed);
 });
 
 test('estado desconocido tiene detalle', () => {

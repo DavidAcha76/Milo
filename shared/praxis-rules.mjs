@@ -276,8 +276,9 @@ function rulesExplained(entry) {
   );
 }
 
-// Old successes without allowedBy never recorded which rules allowed them.
-const rulesKnown = (entry) => !(entry.status === 'success' && !Array.isArray(entry.allowedBy));
+// Old decisions may lack allowedBy (and successes never recorded it), or saved an empty checked list.
+const rulesKnown = (entry) =>
+  Array.isArray(entry.allowedBy) || (entry.status !== 'success' && entry.checked.length > 0);
 
 export function describeDecision(entry, money = plainMoney, { rules = true } = {}) {
   const what = operationText(entry, money);
