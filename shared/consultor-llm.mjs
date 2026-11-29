@@ -21,8 +21,16 @@ const MAX_QUESTION = 500;
 const MAX_DECISIONS = 30;
 const MAX_ANSWER = 600;
 const OPERATIONS = new Set(['pay', 'repeat', 'swap']);
+const ANSWERS = new Set([null, 'rules', 'log']);
 
-export const DIRECT_ANSWERS = ['balances', 'verify', 'review', 'goals', 'cash'];
+// Más amplio que la negación de intent: cubre pronombres («pagarle»), imperativos («no pagues») y «no quiero hacer un pago».
+const refusesOperation = (text) =>
+  /\bno\b[\s,]*(?:no\s+)?(?:\S+\s+){0,3}?(?:pag|transfi|transfer|envi|mand|convert|cambi|repet|repit)\w*/.test(
+    text
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase(),
+  );
 
 const nullable = (schema) => ({ anyOf: [schema, { type: 'null' }] });
 
@@ -136,9 +144,10 @@ function allowedNumbers(input) {
   const allowed = new Set();
   // Títulos y destinos son texto de terceros (alias, claves): sus números no respaldan cifras.
   const decisions = input.decisions.map(({ title: _title, destination: _destination, ...rest }) => rest);
-  const text = [input.question, JSON.stringify(input.rules), JSON.stringify(input.summary), JSON.stringify(decisions)];
-  for (const part of text)
-    for (const token of part.match(NUMBER) ?? []) for (const value of readings(token)) allowed.add(value);
+  for (const token of input.question.match(NUMBER) ?? []) for (const value of readings(token)) allowed.add(value);
+  // Los datos son JSON con punto decimal: una sola lectura, así 20.5 no habilita 205.
+  const data = [JSON.stringify(input.rules), JSON.stringify(input.summary), JSON.stringify(decisions)];
+  for (const part of data) for (const token of part.match(NUMBER) ?? []) allowed.add(canonical(token) ?? token);
   for (let count = 0; count <= Math.max(input.decisions.length, 5); count++) allowed.add(String(count));
   return allowed;
 }
@@ -163,7 +172,7 @@ function shaped(raw) {
 export function checkInterpretation(raw, input) {
   if (!shaped(raw)) return null;
   let action = Object.hasOwn(CAPABILITIES, raw.action ?? '') ? raw.action : null;
-  if (OPERATIONS.has(action) && negatesOperation(input.question)) action = null;
+  if (OPERATIONS.has(action) && (negatesOperation(input.question) || refusesOperation(input.question))) action = null;
 
   const amount = typeof raw.amount === 'string' ? (plainAmount(raw.amount) ?? '') : '';
   const filter = {
@@ -176,8 +185,7 @@ export function checkInterpretation(raw, input) {
   };
 
   const text = typeof raw.answer === 'string' ? raw.answer.trim() : '';
-  const answer =
-    text && !DIRECT_ANSWERS.includes(action) && text.length <= MAX_ANSWER && supported(text, input) ? text : null;
+  const answer = text && ANSWERS.has(action) && text.length <= MAX_ANSWER && supported(text, input) ? text : null;
   const ids = new Set(input.decisions.map((entry) => entry.id));
   const cites = answer ? [...new Set(raw.cites.filter((id) => ids.has(id)))] : [];
   return { action, filter, answer, cites };

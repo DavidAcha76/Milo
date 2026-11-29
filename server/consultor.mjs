@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { CONSULTOR_SCHEMA, CONSULTOR_SYSTEM, checkInterpretation, consultorMessage } from '../shared/consultor-llm.mjs';
 
 export class ConsultorError extends Error {
-  /** @param {'unavailable' | 'refusal' | 'invalid'} code */
+  /** @param {'unavailable' | 'refusal' | 'truncated' | 'invalid'} code */
   constructor(code) {
     super('consultor_' + code);
     this.name = 'ConsultorError';
@@ -34,12 +34,15 @@ export function createConsultor({ config, fetch, now = () => new Date(), onUsage
     const response = await client.messages.create({
       model: config.llmModel,
       max_tokens: 1024,
+      // Clasificar y responder en una frase no necesita razonamiento extendido; así entra en los 5 s.
+      thinking: { type: 'disabled' },
       system: CONSULTOR_SYSTEM,
       messages: [{ role: 'user', content: consultorMessage(input, now()) }],
       output_config: { effort: 'low', format: { type: 'json_schema', schema: CONSULTOR_SCHEMA } },
     });
     onUsage?.(response.usage);
     if (response.stop_reason === 'refusal') throw new ConsultorError('refusal');
+    if (response.stop_reason === 'max_tokens') throw new ConsultorError('truncated');
     const block = response.content.find((item) => item.type === 'text');
     let raw;
     try {

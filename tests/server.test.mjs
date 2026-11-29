@@ -437,3 +437,11 @@ test('la configuración rechaza un tope diario inválido', () => {
   assert.equal(loadConfig(base).llmDailyLimit, 2000);
   assert.equal(loadConfig(base).llmModel, 'claude-haiku-5-5');
 });
+
+test('el consultor pide la respuesta sin razonamiento extendido y trata un corte como falla', async () => {
+  const claude = fakeClaude({ reply: payReply, stop: 'max_tokens' });
+  const { request } = await setup({ env: { ANTHROPIC_API_KEY: 'test-key' }, anthropicFetch: claude.fetch });
+  const response = await request('/api/consultor', ask('Quiero pagar'));
+  assert.equal(response.status, 502);
+  assert.deepEqual(claude.requests[0].thinking, { type: 'disabled' });
+});

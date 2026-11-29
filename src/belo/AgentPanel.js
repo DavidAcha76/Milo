@@ -131,6 +131,7 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
       evidence: null,
       answer: message,
       cites: model?.answer ? model.cites : [],
+      fromModel: !!model?.answer,
       error: '',
       pending: false,
       thinking: false,
@@ -262,7 +263,7 @@ export default function AgentPanel({ client, account, settingsRef, load, busy, o
   const hideAnswer =
     account.hidden &&
     ((evidence && ['balances', 'goals', 'cash', 'review'].includes(intentAction)) ||
-      (cites.length > 0 && /\d/.test(answer)));
+      (state.fromModel && /\d/.test(answer)));
   const cited = cites.map((id) => settingsRef.current.decisions.find((entry) => entry.id === id)).filter(Boolean);
   return (
     <Panel title="Consultor de finanzas" hint="Preguntá por tu cuenta de belo o elegí un recorrido.">
@@ -402,6 +403,7 @@ export const emptyConversation = {
   pending: false,
   thinking: false,
   cites: [],
+  fromModel: false,
   error: '',
 };
 

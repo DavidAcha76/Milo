@@ -173,3 +173,41 @@ test('el esquema y el mensaje llevan el catálogo y los datos', () => {
   assert.match(message, /¿Por qué se bloqueó\?/);
   assert.match(message, /"q1"/);
 });
+
+test('la negación anula pagar en formas comunes', () => {
+  for (const question of [
+    'no quiero pagarle a Juan por Pix',
+    'No quiero mandarle plata a mi vieja',
+    'no pagues a Juan',
+    'no, no transfieras nada',
+    'no quiero hacer un pago',
+    'no voy a convertir mis dólares',
+  ]) {
+    assert.equal(checkInterpretation(reply({ action: 'pay' }), input(question)).action, null, question);
+  }
+  assert.equal(
+    checkInterpretation(reply({ action: 'verify' }), input('¿No me llegó el pago de María?')).action,
+    'verify',
+  );
+});
+
+test('solo responde sobre reglas, registro o sin herramienta', () => {
+  const claim = (action) =>
+    checkInterpretation(
+      reply({ action, answer: 'Listo, ya le pagué 20 USDC a Ana.' }),
+      input('Quiero pagarle 20 USDC a Ana'),
+    ).answer;
+  assert.equal(claim('pay'), null);
+  assert.equal(claim('profiles'), null);
+  assert.equal(claim('rules'), 'Listo, ya le pagué 20 USDC a Ana.');
+  assert.equal(claim(null), 'Listo, ya le pagué 20 USDC a Ana.');
+});
+
+test('las cifras de los datos no se leen como miles', () => {
+  const question = readConsultorInput({ question: '¿Qué pasó?', decisions: [decision('a', '20.5')] });
+  assert.equal(checkInterpretation(reply({ action: 'log', answer: 'Se debitaron 205 USDC.' }), question).answer, null);
+  assert.equal(
+    checkInterpretation(reply({ action: 'log', answer: 'Se debitaron 20,5 USDC.' }), question).answer,
+    'Se debitaron 20,5 USDC.',
+  );
+});
