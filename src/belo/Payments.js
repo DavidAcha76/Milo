@@ -130,11 +130,14 @@ export function Payment({ client, movement, mode, run, busy, tracker, setTracker
     if (Date.parse(quote.expiresAt) <= Date.now()) throw new Error('La cotización venció. Prepará una nueva.');
     const context=draft?.context ?? (draft?.contextRef ? {ref:draft.contextRef,label:draft.label,
       amount:quote.amount,currency:quote.kind==='pix'?'BRL':quote.args.currency}:null);
+    await client.verify(quote.id);
     if(context) await beforeConfirm(context,quote);
     attempt.current = quote.id;
     try {
       await setTracker(await requestApproval(client,quote,true));
-    } catch {
+    } catch (err) {
+      // Praxis stopped it before calling belo: nothing moved, so show the reason and allow a new quote.
+      if (err?.name === 'PraxisBlocked') { attempt.current = null; throw err; }
       await setTracker({ id:quote.id, status:'unknown' });
       throw new Error('El resultado de la solicitud quedó sin confirmar. Consultá el estado con la referencia de belo.');
     }

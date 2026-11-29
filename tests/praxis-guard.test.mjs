@@ -98,3 +98,32 @@ test('conserva propiedades', () => {
   assert.equal(client.live, true);
   assert.deepEqual(client.scopes, ['a']);
 });
+
+test('un bloqueo se distingue de un error de belo', async () => {
+  const { client } = setup({ USDC:{ perOperation:'5' } });
+  await preview(client, '10');
+  await assert.rejects(client.call('confirm_pix_payout', { transactionId:'q1' }), { name:'PraxisBlocked' });
+  await assert.rejects(client.call('confirm_pix_payout', { transactionId:'q9' }), { name:'PraxisBlocked' });
+});
+
+test('reglas que no se pueden leer bloquean', async () => {
+  let confirms = 0;
+  const broken = guardClient({ live:true, call:async (name, args) => name === 'get_balances'
+    ? { data:[{ currency:'USDC', balance:'500' }] } : name === 'preview_pix_payout'
+      ? { data:{ id:'z1', brlAmount:'1', recipientName:'Ana', expiresAt:new Date(Date.now() + 600_000).toISOString(), debits:[{ currency:'USDC', amount:'1' }] } }
+      : (confirms++, { data:{ status:'awaiting_approval' } }) },
+  { read:async () => { throw new Error('Praxis no pudo cargar tus reglas.'); }, write:async () => {} });
+  await broken.call('preview_pix_payout', { address:'ana@pix', amount:'1' });
+  await assert.rejects(broken.call('confirm_pix_payout', { transactionId:'z1' }), /no pudo cargar tus reglas/);
+  assert.equal(confirms, 0);
+});
+
+test('verify comprueba sin pedir aprobación', async () => {
+  const { client, confirms, state } = setup({ USDC:{ perOperation:'50' } });
+  await preview(client, '10');
+  await client.verify('q1');
+  await preview(client, '80');
+  await assert.rejects(client.verify('q2'), { name:'PraxisBlocked' });
+  assert.equal(confirms(), 0);
+  assert.equal(state.decisions[0].status, 'blocked');
+});

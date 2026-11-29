@@ -44,7 +44,16 @@ function BalanceList({ balances }) {
 
 export default function BeloWorkspace({ client: baseClient }) {
   const client = useMemo(() => guardClient(baseClient, {
-    read: async () => { await accountRestore.current; return settingsRef.current; },
+    read: async () => {
+      await accountRestore.current;
+      // Saved rules live under the account key; without it the defaults would silently allow everything.
+      if (baseClient.live && !storeKey.current) {
+        const error = new Error('Praxis todavía no identificó tu cuenta para leer tus reglas. Abrí Recibir cripto para reintentar y volvé a cotizar.');
+        error.name = 'PraxisBlocked';
+        throw error;
+      }
+      return settingsRef.current;
+    },
     write: (update) => persist((current) => ({ ...current, decisions:update(decisionsFrom(current.decisions)) })),
   }), [baseClient]);
   const [tab,setTab] = useState('agent');
@@ -404,6 +413,7 @@ export default function BeloWorkspace({ client: baseClient }) {
     {tab==='pending'&&<Pending {...workflow} balances={balances} settings={settings} go={openTab}
       onReconcile={(entry,movement) => onMovement(movement,(current,verified) => linkReceipt(current,'commitments',entry.id,verified))} />}
     {tab==='rules'&&<RulesPanel key={complete?'ready':'loading'} rules={settings.rules} decisions={settings.decisions} ready={complete} busy={busy}
+      saveable={!client.live || !!storeKey.current}
       onSave={(rules)=>saveSettings((s)=>({...s,rules}))} />}
     {tab==='log'&&<DecisionLog decisions={settings.decisions} />}
     {tab==='preferences'&&<Preferences settings={settings} mutate={mutate} ready={complete} busy={busy}

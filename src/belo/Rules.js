@@ -11,7 +11,7 @@ const fields = [['monthly','Presupuesto del mes'],['perOperation','Tope por oper
 const statusNames = { blocked:'Bloqueada', requested:'Aprobación solicitada', success:'Completada', failed:'Rechazada', expired:'Vencida' };
 const invalid = (value) => !!value.trim() && !(decimalMinor(value.trim().replace(',','.')) > 0n);
 
-export function RulesPanel({ rules, decisions, onSave, ready, busy }) {
+export function RulesPanel({ rules, decisions, onSave, ready, busy, saveable }) {
   const [draft, setDraft] = useState(rules);
   const [currency, setCurrency] = useState('');
   const spent = monthSpent(decisions);
@@ -39,7 +39,8 @@ export function RulesPanel({ rules, decisions, onSave, ready, busy }) {
     </View>)}
     <Entry label="Agregar límites para otra moneda" value={currency} onChange={setCurrency} placeholder="Ej. USDC" />
     <Button small tone="outline" disabled={!currency.trim()} onPress={addCurrency}>Agregar moneda</Button>
-    <Button disabled={!ready || busy || hasInvalid} onPress={() => onSave(rulesFrom(draft))}>Guardar reglas</Button>
+    {!saveable && <Note>Praxis todavía no identificó tu cuenta, así que no puede guardar reglas ni pedir aprobaciones. Abrí Recibir cripto para reintentar.</Note>}
+    <Button disabled={!ready || busy || hasInvalid || !saveable} onPress={() => onSave(rulesFrom(draft))}>Guardar reglas</Button>
   </Panel>;
 }
 
