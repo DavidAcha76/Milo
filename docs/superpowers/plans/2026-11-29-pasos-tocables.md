@@ -30,7 +30,7 @@
 
 ---
 
-### Tarea 1: Detalle por paso y explicación sin reglas
+### Task 1: Detalle por paso y explicación sin reglas
 
 **Archivos:**
 - Modificar: `shared/praxis-rules.mjs` (`describeDecision` en la línea 279, `decisionSteps` en la línea 341)
@@ -61,7 +61,7 @@ Reglas del detalle, en este orden:
 - [ ] **Paso 4: correr `npm test`, `npm run typecheck` y `npm run lint`.** Todo en verde.
 - [ ] **Paso 5: commit.** `feat(rules): explain each safety step of a logged decision`
 
-### Tarea 2: Tira con pasos tocables
+### Task 2: Tira con pasos tocables
 
 **Archivos:**
 - Modificar: `src/belo/SafetySteps.js` (`StepStrip` y sus estilos)
