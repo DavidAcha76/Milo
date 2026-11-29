@@ -28,7 +28,7 @@
 
 ---
 
-### Tarea 1: Reglas y comprobación
+### Task 1: Reglas y comprobación
 
 **Archivos:**
 - Crear: `shared/praxis-rules.mjs`
@@ -64,7 +64,7 @@
 - [ ] **Paso 4:** `npm test` → todo pasa, incluidas las pruebas existentes.
 - [ ] **Paso 5:** commit `feat(rules): add spending rules and operation check`.
 
-### Tarea 2: Registro de decisiones
+### Task 2: Registro de decisiones
 
 **Archivos:**
 - Modificar: `shared/praxis-rules.mjs`
@@ -100,7 +100,7 @@
 - [ ] **Paso 4:** `npm test` → pasa.
 - [ ] **Paso 5:** commit `feat(rules): add decision log helpers`.
 
-### Tarea 3: Envoltorio del cliente
+### Task 3: Envoltorio del cliente
 
 **Archivos:**
 - Crear: `shared/praxis-guard.mjs`
@@ -135,7 +135,7 @@
 - [ ] **Paso 4:** `npm test` → pasa todo.
 - [ ] **Paso 5:** commit `feat(rules): guard confirmations in the belo client`.
 
-### Tarea 4: Conectar con la app y bloquear en el pago
+### Task 4: Conectar con la app y bloquear en el pago
 
 **Archivos:**
 - Modificar: `src/BeloWorkspace.js` (`initialSettings` línea 26, restauración línea 136, firma línea 42, uso de `client`)
@@ -152,7 +152,7 @@
 - [ ] **Paso 5:** `npm run web`, entrar en modo de ejemplo y pagar sin reglas: la operación se completa como antes (no hay regresión).
 - [ ] **Paso 6:** commit `feat(rules): block payments that break the rules`.
 
-### Tarea 5: Pestañas «Reglas» y «Registro»
+### Task 5: Pestañas «Reglas» y «Registro»
 
 **Archivos:**
 - Crear: `src/belo/Rules.js`
@@ -172,7 +172,7 @@
 - [ ] **Paso 6:** `npm test`, `npm run typecheck`, `npm run web`: crear una regla, recargar la página y verificar que sigue guardada en modo ejemplo.
 - [ ] **Paso 7:** commit `feat(rules): add rules and decision log tabs`.
 
-### Tarea 6: Recorrido de demo y documentación
+### Task 6: Recorrido de demo y documentación
 
 **Archivos:**
 - Modificar: `README.md` (nueva sección «Reglas y registro» después de «Probar en el navegador»)
