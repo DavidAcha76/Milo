@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Milo · Tráiler</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { position: absolute; inset: 0; margin: auto; width: 100vw; height: 56.25vw; max-width: 177.78vh; max-height: 100vh; display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Tráiler de Milo. Cada cuadro se dibuja con draw(t), así que el mismo archivo
+// sirve para verlo en el navegador y para renderizarlo cuadro a cuadro (?render=1).
+const W = 1920, H = 1080, DUR = 80, BAR = 138; // franjas para 2.39:1
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+
+const COL = {
+  bg: '#050607', ink: '#F5F5F5', muted: '#BDBDBD', faint: '#8E8E8E',
+  surface: '#1F1F1F', paper: '#141414', line: '#363636', soft: '#2E2E2E',
+  mint: '#35E7B4', mintSoft: '#1F3A32', violet: '#B09AFF', brand: '#5817D5',
+  danger: '#FF6B5B', dangerSoft: '#FFAAA0', amber: '#F5C26B', darkInk: '#0E2A22',
+};
+const TITLE = 'Bahnschrift, "Segoe UI", sans-serif';
+const BODY = '"Segoe UI", system-ui, sans-serif';
+
+// ---------- utilidades ----------
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+const eo = (x) => 1 - Math.pow(1 - x, 3);
+const eio = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const eback = (x) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const win = (t, a, b, fi = 0.6, fo = 0.6) => Math.min(eo(seg(t, a, a + fi)), 1 - eio(seg(t, b - fo, b)));
+const fmt = (n, d = 2) => n.toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+function rng(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function text(s, x, y, o = {}) {
+  const { size = 40, weight = 400, font = BODY, color = COL.ink, align = 'left', spacing = 0,
+    alpha = 1, blur = 0, glow = 0, glowColor = color } = o;
+  if (alpha <= 0.002) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.font = `${weight} ${size}px ${font}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'alphabetic';
+  ctx.letterSpacing = spacing + 'px';
+  ctx.fillStyle = color;
+  if (blur > 0.05) ctx.filter = `blur(${blur.toFixed(2)}px)`;
+  if (glow) { ctx.shadowColor = glowColor; ctx.shadowBlur = glow; }
+  let xx = x;
+  if (align === 'center') xx += spacing / 2; else if (align === 'right') xx += spacing;
+  ctx.fillText(s, xx, y);
+  ctx.restore();
+}
+
+function measure(s, o = {}) {
+  ctx.save();
+  ctx.font = `${o.weight || 400} ${o.size || 40}px ${o.font || BODY}`;
+  ctx.letterSpacing = (o.spacing || 0) + 'px';
+  const w = ctx.measureText(s).width;
+  ctx.restore();
+  return w;
+}
+
+// Aparece desde el desenfoque y sube unos píxeles. b = 0: sin salida propia.
+function reveal(s, x, y, t, a, b, o = {}) {
+  const k = eo(seg(t, a, a + (o.fi || 0.9)));
+  const out = b ? eio(seg(t, b - (o.fo || 0.6), b)) : 0;
+  const al = k * (1 - out);
+  if (al <= 0.002) return;
+  text(s, x, y + (1 - k) * (o.dy ?? 18), { ...o, alpha: al * (o.alpha ?? 1), blur: (1 - k) * (o.blur0 ?? 12) + out * 10 });
+}
+
+function wordsRow(items, cx, y, t, a, step, b, o) {
+  const sep = '   ·   ';
+  const ws = items.map((s) => measure(s, o));
+  const sw = measure(sep, o);
+  const total = ws.reduce((p, q) => p + q, 0) + sw * (items.length - 1);
+  let x = cx - total / 2;
+  items.forEach((s, i) => {
+    reveal(s, x, y, t, a + i * step, b, { ...o, align: 'left' });
+    if (i < items.length - 1) reveal(sep, x + ws[i], y, t, a + i * step + step * 0.5, b, { ...o, align: 'left', color: COL.mint });
+    x += ws[i] + sw;
+  });
+}
+
+function rr(x, y, w, h, r, fill, stroke, lw = 1.5) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.stroke(); }
+}
+
+function card(x, y, w, h, alpha = 1) {
+  if (alpha <= 0.002) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.shadowColor = 'rgba(0,0,0,.65)'; ctx.shadowBlur = 70; ctx.shadowOffsetY = 24;
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, '#272727'); g.addColorStop(1, '#1B1B1B');
+  rr(x, y, w, h, 24, g);
+  ctx.shadowColor = 'transparent';
+  rr(x, y, w, h, 24, null, COL.line, 1.5);
+  // reflejo superior
+  const hl = ctx.createLinearGradient(x, 0, x + w, 0);
+  hl.addColorStop(0, 'rgba(255,255,255,0)'); hl.addColorStop(0.5, 'rgba(255,255,255,.14)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hl; ctx.fillRect(x + 24, y, w - 48, 1.5);
+  ctx.restore();
+}
+
+function blob(x, y, r, rgb, a) {
+  if (a <= 0.002) return;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+
+// Empuje lento de cámara por escena
+function push(t, a, b, amt = 0.03) {
+  const s = 1 + amt * eio(seg(t, a, b));
+  ctx.translate(W / 2, H / 2); ctx.scale(s, s); ctx.translate(-W / 2, -H / 2);
+}
+
+// ---------- recursos ----------
+const ICONS = ['agent', 'rules', 'log', 'receive', 'verify', 'pay', 'repeat', 'swap', 'split', 'goals',
+  'remittance', 'projects', 'profiles', 'cash', 'month', 'pending'];
+const img = {};
+const imagesReady = Promise.all(ICONS.map((n) => new Promise((res) => {
+  const i = new Image();
+  i.onload = res; i.onerror = res;
+  i.src = '../assets/consultor/' + n + '.png';
+  img[n] = i;
+})));
+function icon(n, cx, cy, size, alpha = 1) {
+  const i = img[n];
+  if (!i || !i.naturalWidth || alpha <= 0.002) return;
+  ctx.save(); ctx.globalAlpha *= alpha;
+  ctx.drawImage(i, cx - size / 2, cy - size / 2, size, size);
+  ctx.restore();
+}
+
+const R0 = rng(7);
+const PARTS = Array.from({ length: 170 }, () => ({ x: R0(), y: R0(), z: 0.15 + R0() * 0.85, ph: R0() * 6.28, mint: R0() < 0.22 }));
+const GRAIN = Array.from({ length: 4 }, (_, k) => {
+  const c = document.createElement('canvas'); c.width = c.height = 320;
+  const g = c.getContext('2d'); const d = g.createImageData(320, 320); const r = rng(100 + k);
+  for (let i = 0; i < d.data.length; i += 4) { const v = r() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 22; }
+  g.putImageData(d, 0, 0);
+  return ctx.createPattern(c, 'repeat');
+});
+
+// ---------- capa de fondo ----------
+function background(t) {
+  ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
+  const fog = seg(t, 0.8, 8) * (1 - seg(t, 77.5, 80));
+  const lift = 0.75 + 0.25 * seg(t, 11, 13);
+  blob(W * (0.3 + 0.08 * Math.sin(t * 0.13)), H * (0.48 + 0.1 * Math.cos(t * 0.11)), 950, '88,23,213', 0.26 * fog * lift);
+  blob(W * (0.74 + 0.07 * Math.cos(t * 0.09)), H * (0.55 + 0.08 * Math.sin(t * 0.15)), 820, '53,231,180', 0.11 * fog * lift);
+  // tinte rojo cuando Milo bloquea la operación
+  const red = win(t, 35.0, 39.6, 0.25, 1.4);
+  blob(W * 0.68, H * 0.6, 900, '255,70,50', 0.16 * red * (0.85 + 0.15 * Math.sin(t * 9)));
+
+  const pa = seg(t, 0.3, 4) * (1 - seg(t, 78, 80));
+  ctx.save();
+  for (const p of PARTS) {
+    const x = ((p.x * W + t * 14 * p.z) % W + W) % W;
+    const y = ((p.y * H - t * 7 * p.z) % H + H) % H;
+    const tw = 0.6 + 0.4 * Math.sin(t * 1.3 + p.ph);
+    if (p.z > 0.88) { // bokeh
+      ctx.globalAlpha = 0.06 * tw * pa;
+      ctx.fillStyle = p.mint ? COL.mint : '#ffffff';
+      ctx.beginPath(); ctx.arc(x, y, 10 + p.z * 18, 0, 6.283); ctx.fill();
+    } else {
+      ctx.globalAlpha = (0.1 + 0.45 * p.z) * tw * pa;
+      ctx.fillStyle = p.mint ? COL.mint : '#ffffff';
+      ctx.beginPath(); ctx.arc(x, y, 0.7 + p.z * 1.8, 0, 6.283); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function streak(t, a, dur, y) {
+  const k = seg(t, a, a + dur);
+  if (k <= 0 || k >= 1) return;
+  const al = Math.sin(Math.PI * Math.sqrt(k));
+  const w = W * (0.3 + 1.3 * eo(k));
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createLinearGradient(W / 2 - w / 2, 0, W / 2 + w / 2, 0);
+  g.addColorStop(0, 'rgba(53,231,180,0)'); g.addColorStop(0.5, `rgba(215,255,245,${0.95 * al})`); g.addColorStop(1, 'rgba(53,231,180,0)');
+  ctx.fillStyle = g; ctx.fillRect(W / 2 - w / 2, y - 2, w, 4);
+  ctx.globalAlpha = al * 0.55;
+  ctx.translate(W / 2, y); ctx.scale(3.2, 0.3);
+  const r = ctx.createRadialGradient(0, 0, 0, 0, 0, 300);
+  r.addColorStop(0, 'rgba(140,255,225,.8)'); r.addColorStop(1, 'rgba(53,231,180,0)');
+  ctx.fillStyle = r; ctx.fillRect(-300, -300, 600, 600);
+  ctx.restore();
+}
+
+function flash(t, at, peak, color = '255,255,255', rise = 0.12, fall = 0.9) {
+  let a = 0;
+  if (t >= at - rise && t < at) a = peak * eio(seg(t, at - rise, at));
+  else if (t >= at) a = peak * (1 - eo(seg(t, at, at + fall)));
+  if (a <= 0.002) return;
+  ctx.fillStyle = `rgba(${color},${a})`; ctx.fillRect(0, 0, W, H);
+}
+
+let VIG;
+function vignette() {
+  if (!VIG) {
+    VIG = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62);
+    VIG.addColorStop(0, 'rgba(0,0,0,0)'); VIG.addColorStop(1, 'rgba(0,0,0,.78)');
+  }
+  ctx.fillStyle = VIG; ctx.fillRect(0, 0, W, H);
+}
+
+function grain(t) {
+  const f = Math.floor(t * 24);
+  const r = rng(f + 1);
+  ctx.save();
+  ctx.translate(-r() * 320, -r() * 320);
+  ctx.fillStyle = GRAIN[f % 4];
+  ctx.fillRect(0, 0, W + 320, H + 320);
+  ctx.restore();
+}
+
+function bars() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, BAR); ctx.fillRect(0, H - BAR, W, BAR);
+}
+
+// ---------- piezas compartidas ----------
+function chapterCard(t, a, num, title) {
+  const al = win(t, a + 0.05, a + 2.0, 0.5, 0.5);
+  if (al <= 0) return;
+  const k = eo(seg(t, a, a + 2.0));
+  text('CAPÍTULO ' + num, W / 2, H / 2 - 56, { size: 24, spacing: 14, color: COL.mint, align: 'center', alpha: al, font: TITLE, weight: 500, blur: (1 - eo(seg(t, a, a + 0.6))) * 8 });
+  text(title, W / 2, H / 2 + 40, { size: 100, spacing: lerp(30, 16, k), align: 'center', alpha: al, font: TITLE, weight: 600, blur: (1 - eo(seg(t, a + 0.1, a + 0.8))) * 16 });
+  const lw = 520 * eo(seg(t, a + 0.2, a + 1.3));
+  ctx.save(); ctx.globalAlpha = al * 0.7; ctx.fillStyle = COL.mint; ctx.fillRect(W / 2 - lw / 2, H / 2 + 84, lw, 2); ctx.restore();
+}
+
+function cornerLabel(t, a, num, title) {
+  const al = eo(seg(t, a, a + 0.6));
+  text(num, 160, BAR + 74, { size: 20, spacing: 6, color: COL.mint, alpha: al, font: TITLE, weight: 600 });
+  ctx.save(); ctx.globalAlpha = al * 0.6; ctx.fillStyle = COL.mint; ctx.fillRect(160 + measure(num, { size: 20, spacing: 6, font: TITLE, weight: 600 }) + 8, BAR + 67, 40 * al, 1.5); ctx.restore();
+  text(title, 160 + measure(num, { size: 20, spacing: 6, font: TITLE, weight: 600 }) + 62, BAR + 74, { size: 20, spacing: 8, color: COL.muted, alpha: al, font: TITLE, weight: 500 });
+}
+
+function logo(t, a, y, size) {
+  const k = eo(seg(t, a, a + 3.6));
+  const inA = eo(seg(t, a, a + 0.5));
+  text('MILO', W / 2, y, {
+    size, font: TITLE, weight: 700, align: 'center', spacing: lerp(150, 34, k),
+    glow: 50 * (1 - k) + 18, glowColor: 'rgba(53,231,180,.65)', blur: (1 - eo(seg(t, a, a + 1.1))) * 14, alpha: inA,
+  });
+  const lw = 300 * eo(seg(t, a + 0.9, a + 2.3));
+  ctx.save(); ctx.globalAlpha *= inA;
+  ctx.shadowColor = COL.mint; ctx.shadowBlur = 16; ctx.fillStyle = COL.mint;
+  ctx.fillRect(W / 2 - lw / 2, y + 44, lw, 3);
+  ctx.restore();
+}
+
+// ---------- escenas ----------
+function sOpen(t) {
+  if (t > 7.2) return;
+  reveal('Tu plata se mueve todos los días.', W / 2, H / 2 + 12, t, 1.0, 4.3, { size: 66, font: TITLE, weight: 300, align: 'center', spacing: 2, fi: 1.3 });
+  wordsRow(['COBROS', 'PAGOS', 'PIX', 'CONVERSIONES', 'COMPROMISOS'], W / 2, H / 2 + 14, t, 4.35, 0.42, 7.0,
+    { size: 30, font: TITLE, weight: 500, spacing: 9, color: COL.muted, fi: 0.6 });
+}
+
+function sQuestion(t) {
+  if (t < 7 || t > 11.2) return;
+  ctx.save();
+  const s = 1 + 0.09 * eio(seg(t, 7, 11));
+  ctx.translate(W / 2, H / 2); ctx.scale(s, s); ctx.translate(-W / 2, -H / 2);
+  reveal('¿Quién la está mirando?', W / 2, H / 2 - 4, t, 7.2, 10.9, { size: 92, font: TITLE, weight: 600, align: 'center', fi: 1.1, fo: 0.9 });
+  reveal('Con reglas. Con explicaciones. Con tu permiso.', W / 2, H / 2 + 72, t, 8.6, 10.7, { size: 30, color: COL.muted, align: 'center', spacing: 1, fo: 0.8 });
+  ctx.restore();
+}
+
+function sLogo(t) {
+  if (t < 11 || t > 18.1) return;
+  const out = 1 - eio(seg(t, 17.2, 18.0));
+  ctx.save(); ctx.globalAlpha = out;
+  push(t, 11, 18, 0.04);
+  logo(t, 11.0, H / 2 + 30, 230);
+  reveal('EL CONSULTOR PARA TU CUENTA DE BELO', W / 2, H / 2 + 140, t, 13.0, 0, { size: 26, font: TITLE, weight: 500, spacing: 12, color: COL.muted, align: 'center' });
+  wordsRow(['Mirá tu plata', 'Ordená tus pagos', 'Decidí vos'], W / 2, H / 2 + 200, t, 14.4, 0.5, 0,
+    { size: 30, weight: 300, color: COL.ink });
+  ctx.restore();
+}
+
+function sConsultor(t) {
+  const A = 18, B = 29;
+  if (t < A || t > B) return;
+  chapterCard(t, A, 'I', 'EL CONSULTOR');
+  ctx.save();
+  ctx.globalAlpha = 1 - eio(seg(t, B - 0.7, B));
+  push(t, A, B);
+  cornerLabel(t, A + 1.7, 'I', 'EL CONSULTOR');
+  reveal('Preguntá', 160, 420, t, 19.6, 0, { size: 88, font: TITLE, weight: 600 });
+  reveal('como hablás.', 160, 512, t, 19.85, 0, { size: 88, font: TITLE, weight: 600, color: COL.mint });
+  reveal('Te responde con datos de tu cuenta,', 160, 600, t, 24.2, 0, { size: 30, color: COL.muted });
+  reveal('consultados en belo en ese momento.', 160, 644, t, 24.4, 0, { size: 30, color: COL.muted });
+  reveal('Y si un dato no está, no lo inventa.', 160, 724, t, 26.3, 0, { size: 30, weight: 600 });
+
+  const ci = eo(seg(t, 19.3, 20.3));
+  const cx = 960 + (1 - ci) * 90, cy = 246, cw = 800, ch = 594;
+  card(cx, cy, cw, ch, ci);
+  ctx.save(); ctx.globalAlpha *= ci;
+  icon('agent', cx + 66, cy + 66, 78);
+  text('Consultor', cx + 120, cy + 60, { size: 30, weight: 600 });
+  text('Preguntale como le hablarías a alguien', cx + 120, cy + 94, { size: 19, color: COL.faint });
+
+  const iy = cy + 132, iw = cw - 64 - 172;
+  rr(cx + 32, iy, iw, 64, 14, COL.paper, t > 20.2 && t < 23.2 ? COL.mint : COL.line, 1.5);
+  const q = '¿Qué puedo cubrir hasta mi próximo cobro?';
+  const n = Math.floor(q.length * seg(t, 20.4, 23.0));
+  text(q.slice(0, n), cx + 52, iy + 41, { size: 22 });
+  if (t > 20.2 && t < 23.3 && Math.floor(t * 2.4) % 2 === 0) {
+    ctx.fillStyle = COL.mint; ctx.fillRect(cx + 54 + measure(q.slice(0, n), { size: 22 }), iy + 18, 2, 28);
+  }
+  const press = t > 23.0 && t < 23.3 ? 0.96 : 1;
+  ctx.save();
+  const bx = cx + cw - 32 - 156 + 78, by = iy + 32;
+  ctx.translate(bx, by); ctx.scale(press, press); ctx.translate(-bx, -by);
+  rr(cx + cw - 32 - 156, iy, 156, 64, 14, COL.mint);
+  text('Consultar', bx, iy + 41, { size: 21, weight: 600, color: COL.darkInk, align: 'center' });
+  ctx.restore();
+
+  // cargando
+  const la = win(t, 23.2, 24.25, 0.2, 0.25);
+  if (la > 0) {
+    text('Consultando belo…', cx + 32, cy + 262, { size: 21, color: COL.muted, alpha: la });
+    for (let i = 0; i < 3; i++) {
+      const sx = cx + 32, sy = cy + 290 + i * 40, sw = [520, 640, 380][i];
+      ctx.save(); ctx.globalAlpha *= la;
+      rr(sx, sy, sw, 18, 9, COL.soft);
+      const p = ((t * 0.9 + i * 0.2) % 1) * (sw + 200) - 100;
+      const g = ctx.createLinearGradient(sx + p - 100, 0, sx + p + 100, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.beginPath(); ctx.roundRect(sx, sy, sw, 18, 9); ctx.clip(); ctx.fillStyle = g; ctx.fillRect(sx, sy, sw, 18);
+      ctx.restore();
+    }
+  }
+
+  // respuesta
+  reveal('Hasta tu próximo cobro, el 12 de diciembre, tenés libre:', cx + 32, cy + 262, t, 24.1, 0, { size: 21, color: COL.muted, fi: 0.5, blur0: 6 });
+  const rows = [
+    { c: 'USDC', disp: 1000, comp: 360, d: 2, at: 24.35 },
+    { c: 'ARS', disp: 250000, comp: 180000, d: 0, at: 24.95 },
+  ];
+  rows.forEach((r, i) => {
+    const ry = cy + 292 + i * 120;
+    const a = eo(seg(t, r.at, r.at + 0.6));
+    if (a <= 0) return;
+    ctx.save(); ctx.globalAlpha *= a; ctx.translate((1 - a) * 30, 0);
+    rr(cx + 32, ry, 92, 40, 10, COL.mintSoft);
+    text(r.c, cx + 78, ry + 27, { size: 18, weight: 700, color: COL.mint, align: 'center', spacing: 1 });
+    text('Libre', cx + 142, ry + 28, { size: 19, color: COL.faint });
+    const free = (r.disp - r.comp) * eo(seg(t, r.at, r.at + 1.2));
+    text(fmt(free, r.d) + ' ' + r.c, cx + cw - 32, ry + 33, { size: 36, weight: 600, align: 'right' });
+    const bw = cw - 64, by2 = ry + 58;
+    rr(cx + 32, by2, bw, 12, 6, COL.soft);
+    const g1 = eo(seg(t, r.at + 0.1, r.at + 1.1));
+    const wc = bw * (r.comp / r.disp) * g1, wf = bw * (1 - r.comp / r.disp) * g1;
+    rr(cx + 32, by2, Math.max(wc, 0.1), 12, 6, COL.violet);
+    rr(cx + 32 + wc + 3, by2, Math.max(wf - 3, 0.1), 12, 6, COL.mint);
+    text(`Disponible ${fmt(r.disp, r.d)}   ·   Comprometido ${fmt(r.comp, r.d)}`, cx + 32, ry + 100, { size: 17, color: COL.faint });
+    ctx.restore();
+  });
+  const fa = eo(seg(t, 25.8, 26.4));
+  ctx.save(); ctx.globalAlpha *= fa;
+  ctx.fillStyle = COL.mint; ctx.beginPath(); ctx.arc(cx + 40, cy + ch - 46, 5, 0, 6.283); ctx.fill();
+  text('Dato de belo · consultado hoy a las 16:02', cx + 56, cy + ch - 40, { size: 17, color: COL.faint });
+  text('Abrir Entre cobros  →', cx + cw - 32, cy + ch - 40, { size: 18, weight: 600, color: COL.mint, align: 'right' });
+  ctx.restore();
+  ctx.restore();
+  ctx.restore();
+}
+
+function sReglas(t) {
+  const A = 29, B = 41;
+  if (t < A || t > B) return;
+  chapterCard(t, A, 'II', 'LAS REGLAS');
+  ctx.save();
+  ctx.globalAlpha = 1 - eio(seg(t, B - 0.7, B));
+  push(t, A, B);
+  cornerLabel(t, A + 1.7, 'II', 'LAS REGLAS');
+  reveal('Vos ponés', 160, 420, t, 30.6, 0, { size: 88, font: TITLE, weight: 600 });
+  reveal('los límites.', 160, 512, t, 30.85, 0, { size: 88, font: TITLE, weight: 600 });
+  reveal('Milo los hace cumplir.', 160, 610, t, 36.9, 0, { size: 52, font: TITLE, weight: 600, color: COL.mint });
+  reveal('Se comprueban en el servidor', 160, 680, t, 37.8, 0, { size: 28, color: COL.muted });
+  reveal('antes de pedir tu aprobación.', 160, 720, t, 38.0, 0, { size: 28, color: COL.muted });
+
+  // tarjeta de reglas
+  const a1 = eo(seg(t, 30.4, 31.3));
+  const cx = 960 + (1 - a1) * 90, cy = 226, cw = 800, ch = 252;
+  card(cx, cy, cw, ch, a1);
+  ctx.save(); ctx.globalAlpha *= a1;
+  icon('rules', cx + 58, cy + 52, 62);
+  text('Reglas', cx + 104, cy + 50, { size: 28, weight: 600 });
+  text('USDC · transferencias, Pix y conversiones', cx + 104, cy + 78, { size: 18, color: COL.faint });
+  const rules = [['Presupuesto del mes', '500,00 USDC'], ['Tope por operación', '200,00 USDC'], ['Mínimo a conservar', '950,00 USDC']];
+  rules.forEach(([l, v], i) => {
+    const ry = cy + 106 + i * 46;
+    const hi = i === 2 ? eo(seg(t, 32.6, 33.1)) * (1 - 0.4 * seg(t, 36, 37)) : 0;
+    if (hi > 0) { ctx.save(); ctx.globalAlpha *= hi; rr(cx + 18, ry + 2, cw - 36, 42, 10, 'rgba(53,231,180,.12)', COL.mint, 1.5); ctx.restore(); }
+    if (i > 0) { ctx.fillStyle = COL.line; ctx.fillRect(cx + 32, ry, cw - 64, 1); }
+    text(l, cx + 36, ry + 31, { size: 21, color: hi > 0.5 ? COL.ink : COL.muted });
+    text(v, cx + cw - 36, ry + 31, { size: 21, weight: 600, align: 'right', color: hi > 0.5 ? COL.mint : COL.ink });
+  });
+  ctx.restore();
+
+  // tarjeta de la operación
+  const a2 = eo(seg(t, 31.6, 32.5));
+  const ox = 960 + (1 - a2) * 90, oy = 500, ow = 800, oh = 372;
+  card(ox, oy, ow, oh, a2);
+  ctx.save(); ctx.globalAlpha *= a2;
+  text('Transferencia a Ana', ox + 32, oy + 50, { size: 24, weight: 600 });
+  text('belotag @ana.luz   ·   saldo actual 1.000,00 USDC', ox + 32, oy + 78, { size: 17, color: COL.faint });
+  text('100,00 USDC', ox + 32, oy + 132, { size: 42, weight: 700 });
+  const v = lerp(1000, 900, eio(seg(t, 33.2, 34.5)));
+  const bad = v < 950;
+  text('Saldo después del pago', ox + 32, oy + 178, { size: 19, color: COL.muted });
+  text(fmt(v) + ' USDC', ox + ow - 32, oy + 178, { size: 21, weight: 600, align: 'right', color: bad ? COL.danger : COL.ink });
+  const bx = ox + 32, by = oy + 194, bw = ow - 64;
+  const toX = (val) => bx + bw * ((val - 800) / 250);
+  rr(bx, by, bw, 16, 8, COL.soft);
+  rr(bx, by, Math.max(toX(v) - bx, 0.1), 16, 8, bad ? COL.danger : COL.mint);
+  const mx = toX(950);
+  ctx.fillStyle = COL.ink; ctx.fillRect(mx - 1, by - 10, 2, 36);
+  text('mínimo 950', mx, by + 46, { size: 15, color: COL.muted, align: 'center' });
+  const ma = eo(seg(t, 35.4, 36.0));
+  text('Incumple tu mínimo a conservar.', ox + 32, oy + 278, { size: 22, weight: 600, color: COL.dangerSoft, alpha: ma });
+  text('Podés pagar hasta 50,00 USDC.', ox + 380, oy + 278, { size: 22, color: COL.ink, alpha: ma });
+  const off = eo(seg(t, 35.1, 35.5));
+  rr(ox + 32, oy + 300, ow - 64, 52, 13, off > 0.5 ? COL.soft : COL.mint);
+  text(off > 0.5 ? 'Aprobación deshabilitada' : 'Aprobar en belo', ox + ow / 2, oy + 333,
+    { size: 20, weight: 600, align: 'center', color: off > 0.5 ? COL.faint : COL.darkInk });
+  ctx.restore();
+
+  // sello
+  const sk = seg(t, 35.0, 35.28);
+  if (sk > 0) {
+    const s = lerp(1.9, 1, eo(sk));
+    ctx.save();
+    ctx.globalAlpha *= eo(seg(t, 35.0, 35.12));
+    ctx.translate(ox + ow - 200, oy + 104); ctx.rotate(-0.16); ctx.scale(s, s);
+    ctx.shadowColor = 'rgba(255,80,60,.7)'; ctx.shadowBlur = 30;
+    rr(-172, -42, 344, 84, 10, 'rgba(40,6,4,.55)', COL.danger, 5);
+    ctx.shadowBlur = 0;
+    text('BLOQUEADA', 0, 18, { size: 46, weight: 800, font: TITLE, color: COL.danger, align: 'center', spacing: 6 });
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+const LOG = [
+  ['Completada', COL.mint, 'Pagaste 20,00 USDC a Ana. Te quedan 979,90 USDC.', 'Reglas: presupuesto del mes · tope por operación'],
+  ['Bloqueada', COL.danger, 'Transferencia de 100 USDC: bajaba de tu mínimo.', 'Máximo permitido en ese momento: 50,00 USDC'],
+  ['Solicitada', COL.amber, 'Pix de 150 BRL a Luz, esperando tu aprobación.', 'Motivo: anticipo del proyecto «Estudio Luz»'],
+  ['Comprobada', COL.violet, 'Convertir 50.000 ARS a USDC: dentro de tus reglas.', 'Saldo estimado mientras belo procesa'],
+  ['Rechazada', COL.faint, 'Rechazaste en belo el pago repetido a Norte.', 'Tu saldo no cambió'],
+];
+function sRegistro(t) {
+  const A = 41, B = 51;
+  if (t < A || t > B) return;
+  chapterCard(t, A, 'III', 'EL REGISTRO');
+  ctx.save();
+  ctx.globalAlpha = 1 - eio(seg(t, B - 0.7, B));
+  push(t, A, B);
+  cornerLabel(t, A + 1.7, 'III', 'EL REGISTRO');
+  reveal('Cada decisión,', 160, 420, t, 42.6, 0, { size: 84, font: TITLE, weight: 600 });
+  reveal('explicada.', 160, 510, t, 42.85, 0, { size: 84, font: TITLE, weight: 600, color: COL.mint });
+  reveal('En lenguaje simple: qué pasó,', 160, 600, t, 46.6, 0, { size: 28, color: COL.muted });
+  reveal('por qué, qué reglas lo permitieron', 160, 640, t, 46.8, 0, { size: 28, color: COL.muted });
+  reveal('y cuánto te queda.', 160, 680, t, 47.0, 0, { size: 28, color: COL.muted });
+
+  const a = eo(seg(t, 42.4, 43.3));
+  const cx = 900 + (1 - a) * 90, cy = 210, cw = 880, ch = 664;
+  card(cx, cy, cw, ch, a);
+  ctx.save(); ctx.globalAlpha *= a;
+  icon('log', cx + 58, cy + 56, 64);
+  text('Registro', cx + 106, cy + 54, { size: 28, weight: 600 });
+  text('Hoy', cx + 106, cy + 82, { size: 18, color: COL.faint });
+  // línea de tiempo
+  const tl = eo(seg(t, 43.0, 46.0));
+  ctx.fillStyle = COL.line; ctx.fillRect(cx + 49, cy + 130, 2, (ch - 170) * tl);
+  LOG.forEach(([st, c, line1, line2], i) => {
+    const at = 43.1 + i * 0.55;
+    const k = eo(seg(t, at, at + 0.7));
+    if (k <= 0) return;
+    const ey = cy + 120 + i * 104;
+    ctx.save(); ctx.globalAlpha *= k; ctx.translate((1 - k) * 60, 0);
+    // escaneo
+    const sc = win(t, 47.6 + i * 0.25, 48.3 + i * 0.25, 0.2, 0.4);
+    if (sc > 0) { ctx.save(); ctx.globalAlpha *= sc * 0.5; rr(cx + 24, ey + 2, cw - 48, 110, 14, 'rgba(255,255,255,.05)', c, 1); ctx.restore(); }
+    ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.arc(cx + 50, ey + 30, 8, 0, 6.283); ctx.fill(); ctx.shadowBlur = 0;
+    const pw = measure(st, { size: 15, weight: 700, spacing: 1 }) + 26;
+    rr(cx + 78, ey + 13, pw, 32, 16, null, c, 1.5);
+    text(st, cx + 78 + pw / 2, ey + 35, { size: 15, weight: 700, color: c, align: 'center', spacing: 1 });
+    text(['16:02', '15:47', '14:10', '11:32', '09:05'][i], cx + cw - 36, ey + 36, { size: 17, color: COL.faint, align: 'right' });
+    text(line1, cx + 78, ey + 76, { size: 21 });
+    ctx.restore();
+    text(line2, cx + 78, ey + 99, { size: 16, color: COL.faint, alpha: k * eo(seg(t, at + 0.3, at + 0.9)) });
+  });
+  ctx.restore();
+  ctx.restore();
+}
+
+const STEPS = [
+  ['Completás los datos', 'a quién, cuánto y en qué moneda'],
+  ['belo cotiza', 'comisión, cambio y vencimiento'],
+  ['Milo revisa tus reglas', 'y frena lo que no corresponde'],
+  ['Aprobás en belo', 'en su app o con tu código'],
+  ['Seguís el resultado', 'y el saldo que te queda'],
+];
+function sAprobas(t) {
+  const A = 51, B = 60;
+  if (t < A || t > B) return;
+  chapterCard(t, A, 'IV', 'VOS DECIDÍS');
+  ctx.save();
+  ctx.globalAlpha = 1 - eio(seg(t, B - 0.6, B));
+  push(t, A, B);
+  cornerLabel(t, A + 1.7, 'IV', 'VOS DECIDÍS');
+  reveal('Milo nunca mueve dinero por su cuenta.', W / 2, H / 2 - 6, t, 52.5, 55.5, { size: 68, font: TITLE, weight: 600, align: 'center', fi: 1.1 });
+  reveal('Prepara la operación, te muestra cuánto cuesta y te pide permiso.', W / 2, H / 2 + 66, t, 53.4, 55.5, { size: 30, color: COL.muted, align: 'center' });
+  reveal('Cada pago sigue los mismos cinco pasos.', W / 2, 340, t, 55.5, 0, { size: 46, font: TITLE, weight: 600, align: 'center' });
+
+  const xs = [0, 1, 2, 3, 4].map((i) => W / 2 + (i - 2) * 350), y = 575;
+  const lp = seg(t, 55.8, 58.8);
+  const la = eo(seg(t, 55.5, 55.9));
+  if (la > 0) {
+    ctx.save(); ctx.globalAlpha *= la;
+    ctx.fillStyle = COL.line; ctx.fillRect(xs[0], y - 1.5, xs[4] - xs[0], 3);
+    const hx = xs[0] + (xs[4] - xs[0]) * lp;
+    const g = ctx.createLinearGradient(xs[0], 0, hx, 0);
+    g.addColorStop(0, 'rgba(53,231,180,.25)'); g.addColorStop(1, COL.mint);
+    ctx.fillStyle = g; ctx.fillRect(xs[0], y - 2, hx - xs[0], 4);
+    if (lp > 0 && lp < 1) { blob(hx, y, 70, '53,231,180', 0.6); }
+    ctx.restore();
+  }
+  STEPS.forEach(([a, b], i) => {
+    const tn = 55.8 + i * 0.75;
+    const k = seg(t, tn, tn + 0.45);
+    if (k <= 0) return;
+    const r = 44 * eback(k);
+    const key = i === 3;
+    ctx.save();
+    if (key) {
+      const pulse = ((t - tn) * 0.8) % 1;
+      ctx.globalAlpha *= (1 - pulse) * 0.6;
+      ctx.strokeStyle = COL.mint; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(xs[i], y, 44 + pulse * 50, 0, 6.283); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.shadowColor = key ? 'rgba(53,231,180,.8)' : 'rgba(0,0,0,.6)'; ctx.shadowBlur = key ? 40 : 20;
+    ctx.beginPath(); ctx.arc(xs[i], y, Math.max(r, 0.1), 0, 6.283);
+    ctx.fillStyle = key ? COL.mint : COL.surface; ctx.fill();
+    ctx.shadowBlur = 0; ctx.lineWidth = 2; ctx.strokeStyle = COL.mint; ctx.stroke();
+    ctx.restore();
+    text(String(i + 1), xs[i], y + 13, { size: 36, weight: 700, font: TITLE, color: key ? COL.darkInk : COL.mint, align: 'center', alpha: clamp(k * 2) });
+    reveal(a, xs[i], y + 100, t, tn + 0.1, 0, { size: 25, weight: 600, align: 'center', color: key ? COL.mint : COL.ink, fi: 0.6 });
+    reveal(b, xs[i], y + 134, t, tn + 0.25, 0, { size: 18, color: COL.faint, align: 'center', fi: 0.6 });
+  });
+  ctx.restore();
+}
+
+const MONT = [['receive', 'Recibir cripto'], ['verify', 'Verificar cobros'], ['pay', 'Pagar'], ['repeat', 'Repetir pagos'],
+  ['swap', 'Convertir'], ['split', 'Dividir un Pix'], ['goals', 'Metas y alcancías'], ['remittance', 'Remesas'],
+  ['projects', 'Proyectos'], ['profiles', 'Perfiles'], ['cash', 'Entre cobros'], ['month', 'Cierre de mes']];
+function sMontage(t) {
+  const A = 60, B = 67;
+  if (t < A || t > B) return;
+  ctx.save();
+  ctx.globalAlpha = 1 - eio(seg(t, B - 0.8, B));
+  push(t, A, B, 0.05);
+  reveal('Todo lo que hacés con tu plata,', W / 2, 282, t, 60.2, 0, { size: 54, font: TITLE, weight: 600, align: 'center' });
+  reveal('en un solo lugar.', W / 2, 346, t, 60.7, 0, { size: 54, font: TITLE, weight: 600, align: 'center', color: COL.mint });
+  MONT.forEach(([n, l], i) => {
+    const at = 60.9 + i * 0.3;
+    const k = seg(t, at, at + 0.5);
+    if (k <= 0) return;
+    const col = i % 6, row = Math.floor(i / 6);
+    const x = W / 2 + (col - 2.5) * 255;
+    const y = 488 + row * 236 + Math.sin(t * 1.3 + i) * 6;
+    const s = eback(k);
+    ctx.save();
+    ctx.globalAlpha *= clamp(k * 2.5);
+    blob(x, y, 90, '53,231,180', 0.08 * (1 - k * 0.5));
+    ctx.translate(x, y); ctx.scale(s, s); ctx.translate(-x, -y);
+    icon(n, x, y, 116);
+    ctx.restore();
+    reveal(l, x, y + 92, t, at + 0.15, 0, { size: 21, color: COL.muted, align: 'center', fi: 0.5, dy: 10 });
+  });
+  ctx.restore();
+}
+
+function sSecurity(t) {
+  const A = 67, B = 71;
+  if (t < A || t > B) return;
+  ctx.save();
+  ctx.globalAlpha = 1 - eio(seg(t, B - 0.6, B));
+  push(t, A, B, 0.04);
+  reveal('SEGURIDAD', W / 2, H / 2 - 150, t, 67.1, 0, { size: 22, spacing: 14, color: COL.mint, align: 'center', font: TITLE, weight: 600 });
+  const L = ['Entrás con belo. Milo nunca ve tu contraseña.', 'Tu acceso queda cifrado en el servidor.', 'Y cada pago lo aprobás vos, en belo.'];
+  L.forEach((s, i) => reveal(s, W / 2, H / 2 - 50 + i * 76, t, 67.3 + i * 0.6, 0, { size: 42, weight: 300, align: 'center', color: i === 2 ? COL.ink : COL.muted }));
+  ctx.restore();
+}
+
+function sFinal(t) {
+  if (t < 71) return;
+  ctx.save();
+  push(t, 71, 80, 0.035);
+  logo(t, 71.0, H / 2 - 10, 250);
+  reveal('Tu plata, con criterio.', W / 2, H / 2 + 120, t, 72.8, 0, { size: 46, font: TITLE, weight: 400, align: 'center', spacing: 1 });
+  reveal('WEB   ·   ANDROID   ·   iOS', W / 2, H / 2 + 196, t, 74.5, 0, { size: 22, spacing: 10, color: COL.muted, align: 'center', font: TITLE, weight: 500 });
+  reveal('Probá la demo con 1.000 USDC ficticios.', W / 2, H / 2 + 250, t, 75.4, 0, { size: 26, color: COL.mint, align: 'center' });
+  ctx.restore();
+}
+
+// ---------- cuadro ----------
+function draw(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.filter = 'none';
+  background(t);
+  sOpen(t); sQuestion(t); sLogo(t); sConsultor(t); sReglas(t); sRegistro(t); sAprobas(t); sMontage(t); sSecurity(t); sFinal(t);
+  flash(t, 11.0, 0.95, '255,255,255', 0.35, 1.4);
+  flash(t, 35.0, 0.22, '255,80,60', 0.05, 0.6);
+  flash(t, 71.0, 0.7, '255,255,255', 0.3, 1.2);
+  streak(t, 10.9, 2.8, H / 2 + 30 - 70);
+  streak(t, 70.9, 2.6, H / 2 - 10 - 80);
+  vignette();
+  grain(t);
+  bars();
+  const black = Math.max(1 - seg(t, 0, 0.8), seg(t, 78.3, 80));
+  if (black > 0) { ctx.fillStyle = `rgba(0,0,0,${black})`; ctx.fillRect(0, 0, W, H); }
+}
+
+window.DURATION = DUR;
+window.renderAt = draw;
+window.ready = Promise.all([imagesReady, document.fonts.ready]).then(() => true);
+
+if (!new URLSearchParams(location.search).has('render')) {
+  window.ready.then(() => {
+    let start = performance.now();
+    cv.addEventListener('click', () => { start = performance.now(); });
+    const loop = (now) => { draw(((now - start) / 1000) % DUR); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  });
+}
+</script>
+</body>
+</html>

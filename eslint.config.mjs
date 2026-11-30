@@ -33,4 +33,8 @@ export default [
     },
   },
   { files: ['metro.config.js'], languageOptions: { sourceType: 'commonjs' } },
+  {
+    files: ['trailer/**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs', globals: { ...globals.browser, ...globals.node } },
+  },
 ];
